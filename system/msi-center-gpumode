@@ -1,0 +1,13 @@
+#!/bin/sh
+# MSI Center - wisselt de GPU-modus via envycontrol. Wordt gestart via pkexec (polkit).
+# Alleen 'integrated' en 'hybrid' zijn toegestaan. Alleen-NVIDIA gaat via de MUX in het BIOS.
+set -eu
+case "${1:-}" in
+    integrated | hybrid) ;;
+    *) echo "alleen 'integrated' of 'hybrid' is toegestaan" >&2; exit 2 ;;
+esac
+if ! command -v envycontrol >/dev/null 2>&1; then
+    echo "envycontrol is niet geinstalleerd" >&2
+    exit 3
+fi
+exec envycontrol -s "$1"

@@ -1,0 +1,23 @@
+[package]
+name = "msi-center"
+version = "0.1.0"
+edition = "2021"
+description = "Lichte MSI Center-vervanger voor CachyOS (msi-ec)"
+license = "MIT"
+
+[dependencies]
+# Alleen wat nodig is: winit-venster (Wayland) + software-renderer.
+# De software-renderer gebruikt geen OpenGL, dus de NVIDIA-GPU wordt nooit wakker van de app.
+slint = { version = "1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2"] }
+# Om NVML (libnvidia-ml) pas te laden als de GPU al wakker is.
+libloading = "0.8"
+
+[build-dependencies]
+slint-build = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

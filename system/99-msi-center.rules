@@ -1,0 +1,4 @@
+# MSI Center: geef groep 'msi' schrijfrechten op de msi-ec-instellingen
+# (via de driver, nooit rechtstreeks op de EC) en leesrecht op het CPU-vermogen.
+ACTION=="add|bind", SUBSYSTEM=="platform", KERNEL=="msi-ec", RUN+="/usr/local/lib/msi-center/msi-center-apply perms"
+ACTION=="add", SUBSYSTEM=="powercap", KERNEL=="intel-rapl:0", RUN+="/usr/local/lib/msi-center/msi-center-apply perms"

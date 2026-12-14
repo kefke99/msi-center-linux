@@ -1,0 +1,39 @@
+#!/bin/bash
+# MSI Center - systeemdeel installeren. Start met: sudo ./system/install-system.sh
+set -euo pipefail
+if [ "$EUID" -ne 0 ]; then
+    echo "Start dit script met sudo: sudo ./system/install-system.sh"
+    exit 1
+fi
+USERNAME="${SUDO_USER:?Start dit script met sudo vanuit je eigen account}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+echo "1/6 Groep 'msi' aanmaken en $USERNAME toevoegen"
+groupadd -r -f msi
+usermod -aG msi "$USERNAME"
+
+echo "2/6 Hulpscripts plaatsen in /usr/local/lib/msi-center/"
+install -Dm755 "$HERE/msi-center-apply" /usr/local/lib/msi-center/msi-center-apply
+install -Dm755 "$HERE/msi-center-gpumode" /usr/local/lib/msi-center/msi-center-gpumode
+
+echo "3/6 udev-regel en polkit-regel plaatsen"
+install -Dm644 "$HERE/99-msi-center.rules" /etc/udev/rules.d/99-msi-center.rules
+install -Dm644 "$HERE/org.msicenter.gpumode.policy" /usr/share/polkit-1/actions/org.msicenter.gpumode.policy
+
+echo "4/6 Map voor opgeslagen instellingen: /var/lib/msi-center"
+install -d -m 2775 -g msi /var/lib/msi-center
+if [ ! -f /var/lib/msi-center/state ]; then
+    install -m 0664 -g msi /dev/null /var/lib/msi-center/state
+fi
+
+echo "5/6 Opstart-service activeren (draait 1x bij opstarten en stopt dan)"
+install -Dm644 "$HERE/msi-center-restore.service" /etc/systemd/system/msi-center-restore.service
+systemctl daemon-reload
+systemctl enable msi-center-restore.service
+
+echo "6/6 Rechten nu meteen toepassen"
+udevadm control --reload
+/usr/local/lib/msi-center/msi-center-apply perms
+
+echo
+echo "Klaar. Log uit en weer in (of herstart) zodat je account lid is van groep 'msi'."

@@ -1,0 +1,11 @@
+[Unit]
+Description=MSI Center: rechten zetten en laatste instellingen terugzetten
+After=systemd-modules-load.service systemd-udevd.service
+ConditionPathExists=/sys/devices/platform/msi-ec
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/msi-center/msi-center-apply boot
+
+[Install]
+WantedBy=multi-user.target

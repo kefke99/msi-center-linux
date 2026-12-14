@@ -1,0 +1,88 @@
+#!/bin/sh
+# MSI Center - hulpscript dat als root draait (via udev en de opstart-service).
+#
+#   perms  : geeft groep 'msi' schrijfrechten op alleen de benodigde instellingen.
+#   boot   : perms + zet de laatst gekozen instellingen terug (als dat aan staat).
+#
+# Alles gaat via de msi-ec-driver en standaard sysfs. Er wordt NOOIT rechtstreeks
+# naar EC-registers geschreven. Elke waarde uit het state-bestand wordt eerst gecontroleerd.
+set -u
+
+EC=/sys/devices/platform/msi-ec
+KBD=/sys/class/leds/msiacpi::kbd_backlight
+STATE=/var/lib/msi-center/state
+GROUP=msi
+
+bat_dir() {
+    for b in /sys/class/power_supply/BAT*; do
+        if [ -e "$b/charge_control_end_threshold" ]; then echo "$b"; return; fi
+    done
+}
+
+grant() { # bestand, rechten
+    [ -e "$1" ] || return 0
+    chgrp "$GROUP" "$1" && chmod "$2" "$1"
+}
+
+perms() {
+    for f in shift_mode fan_mode cooler_boost super_battery webcam fn_key win_key; do
+        grant "$EC/$f" 0664
+    done
+    B=$(bat_dir)
+    if [ -n "$B" ]; then
+        grant "$B/charge_control_end_threshold" 0664
+        grant "$B/charge_control_start_threshold" 0664
+    fi
+    grant "$KBD/brightness" 0664
+    # CPU-vermogen (RAPL): alleen leesbaar voor groep msi, niet voor iedereen.
+    for r in /sys/class/powercap/intel-rapl:*/energy_uj; do
+        grant "$r" 0440
+    done
+}
+
+in_list() { # waarde, bestand-met-toegestane-waarden
+    case " $(cat "$2" 2>/dev/null) " in
+        *" $1 "*) return 0 ;;
+    esac
+    return 1
+}
+
+is_int() {
+    case "$1" in
+        '' | *[!0-9]*) return 1 ;;
+    esac
+    return 0
+}
+
+restore() {
+    [ -r "$STATE" ] || return 0
+    grep -qx 'restore=1' "$STATE" || return 0
+    while IFS='=' read -r k v; do
+        case "$k" in
+            shift_mode)
+                in_list "$v" "$EC/available_shift_modes" && echo "$v" > "$EC/shift_mode" ;;
+            fan_mode)
+                in_list "$v" "$EC/available_fan_modes" && echo "$v" > "$EC/fan_mode" ;;
+            super_battery | webcam)
+                case "$v" in on | off) [ -e "$EC/$k" ] && echo "$v" > "$EC/$k" ;; esac ;;
+            fn_key)
+                case "$v" in left | right) [ -e "$EC/fn_key" ] && echo "$v" > "$EC/fn_key" ;; esac ;;
+            kbd_backlight)
+                if is_int "$v" && [ -e "$KBD/brightness" ] && [ "$v" -le "$(cat "$KBD/max_brightness")" ]; then
+                    echo "$v" > "$KBD/brightness"
+                fi ;;
+            charge_end)
+                B=$(bat_dir)
+                if [ -n "$B" ] && is_int "$v" && [ "$v" -ge 50 ] && [ "$v" -le 100 ]; then
+                    echo "$v" > "$B/charge_control_end_threshold"
+                fi ;;
+        esac
+    done < "$STATE"
+}
+
+case "${1:-}" in
+    perms) perms ;;
+    boot) perms; restore ;;
+    *) echo "gebruik: $0 perms|boot" >&2; exit 2 ;;
+esac
+exit 0
