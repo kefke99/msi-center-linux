@@ -1,0 +1,794 @@
+// MSI Center voor CachyOS - de interface.
+// Donker, rustig, één accentkleur. Uitleg staat in de hint-regel onderaan (hover over ?).
+
+export global Theme {
+    in-out property <color> accent: #E4002B;
+    out property <color> bg: #0b0b0d;
+    out property <color> side: #070708;
+    out property <color> panel: #151518;
+    out property <color> panel-hi: #1d1d21;
+    out property <color> line: #26262b;
+    out property <color> fg: #f2f2f4;
+    out property <color> dim: #8b8b95;
+    out property <color> warn: #f5a524;
+}
+
+export global Hint {
+    in-out property <string> text;
+}
+
+component Icon inherits Path {
+    in property <color> tint: Theme.dim;
+    stroke: tint;
+    stroke-width: 1.8px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    width: 22px;
+    height: 22px;
+    animate stroke { duration: 140ms; }
+}
+
+component NavButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> tip;
+    in property <bool> active;
+    callback clicked;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: active ? Theme.accent.transparentize(0.82) : ta.has-hover ? Theme.panel-hi : transparent;
+    animate background { duration: 140ms; }
+    Icon {
+        commands: root.icon;
+        tint: root.active ? Theme.accent : ta.has-hover ? Theme.fg : Theme.dim;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+        changed has-hover => { Hint.text = self.has-hover ? root.tip : ""; }
+    }
+}
+
+component Info inherits Rectangle {
+    in property <string> text;
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.fg : Theme.dim;
+    Text {
+        text: "?";
+        font-size: 10px;
+        color: ta.has-hover ? Theme.fg : Theme.dim;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        changed has-hover => { Hint.text = self.has-hover ? root.text : ""; }
+    }
+}
+
+component Card inherits Rectangle {
+    background: Theme.panel;
+    border-radius: 16px;
+}
+
+component SectionTitle inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> tip;
+    spacing: 6px;
+    alignment: start;
+    Text { text: root.text; color: Theme.dim; font-size: 12px; vertical-alignment: center; }
+    if root.tip != "" : VerticalLayout {
+        alignment: center;
+        Info { text: root.tip; }
+    }
+}
+
+component Toggle inherits Rectangle {
+    in property <bool> on;
+    callback toggled(bool);
+    width: 46px;
+    height: 26px;
+    border-radius: 13px;
+    background: on ? Theme.accent : Theme.line;
+    animate background { duration: 160ms; }
+    Rectangle {
+        width: 20px;
+        height: 20px;
+        y: 3px;
+        x: root.on ? root.width - self.width - 3px : 3px;
+        border-radius: 10px;
+        background: white;
+        animate x { duration: 160ms; easing: ease-out; }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.on); }
+    }
+}
+
+// Een regel met titel, optionele subtekst/uitleg en rechts een bedieningselement.
+component Row inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> sub;
+    in property <color> sub-color: Theme.dim;
+    in property <string> tip;
+    spacing: 12px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 2px;
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Text { text: root.label; color: Theme.fg; font-size: 14px; vertical-alignment: center; }
+            if root.tip != "" : VerticalLayout {
+                alignment: center;
+                Info { text: root.tip; }
+            }
+        }
+        if root.sub != "" : Text { text: root.sub; color: root.sub-color; font-size: 11px; wrap: word-wrap; }
+    }
+    VerticalLayout {
+        alignment: center;
+        @children
+    }
+}
+
+component ChoiceTile inherits Rectangle {
+    in property <string> title;
+    in property <string> sub;
+    in property <bool> selected;
+    callback clicked;
+    min-height: 72px;
+    min-width: 60px;
+    preferred-width: 60px;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    border-radius: 14px;
+    background: selected ? Theme.accent.transparentize(0.82) : ta.has-hover ? Theme.panel-hi : Theme.bg;
+    border-width: 1px;
+    border-color: selected ? Theme.accent : Theme.line;
+    animate background, border-color { duration: 140ms; }
+    VerticalLayout {
+        padding: 10px;
+        spacing: 3px;
+        alignment: center;
+        Text {
+            text: root.title;
+            font-size: 15px;
+            font-weight: 600;
+            color: root.selected ? Theme.fg : Theme.fg.transparentize(0.1);
+            horizontal-alignment: center;
+        }
+        if root.sub != "" : Text {
+            text: root.sub;
+            font-size: 11px;
+            color: Theme.dim;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Slider inherits Rectangle {
+    in property <int> minimum: 0;
+    in property <int> maximum: 100;
+    in property <int> step: 1;
+    in property <int> value;
+    callback committed(int);
+    property <int> drag-value;
+    property <int> live: ta.pressed ? drag-value : value;
+    property <float> frac: (live - minimum) / max(1, maximum - minimum);
+    height: 30px;
+    pure function calc(px: length) -> int {
+        return clamp(round(clamp(px / root.width, 0, 1) * (maximum - minimum) / step) * step + minimum, minimum, maximum);
+    }
+    Rectangle {
+        y: (parent.height - 6px) / 2;
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.line;
+    }
+    Rectangle {
+        x: 0;
+        y: (parent.height - 6px) / 2;
+        height: 6px;
+        width: root.width * root.frac;
+        border-radius: 3px;
+        background: Theme.accent;
+    }
+    Rectangle {
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: white;
+        y: (parent.height - 20px) / 2;
+        x: (root.width - 20px) * root.frac;
+        animate x { duration: ta.pressed ? 0ms : 120ms; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down) {
+                root.drag-value = root.calc(self.mouse-x);
+            } else if (ev.kind == PointerEventKind.up) {
+                root.committed(root.calc(self.mouse-x));
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.drag-value = root.calc(self.mouse-x);
+            }
+        }
+    }
+}
+
+// Mini-grafiek van de laatste 60 seconden: 60 dunne staafjes (waarden 0..1).
+component Spark inherits HorizontalLayout {
+    in property <[float]> data;
+    height: 28px;
+    spacing: 1px;
+    for v in root.data : Rectangle {
+        horizontal-stretch: 1;
+        Rectangle {
+            y: parent.height - self.height;
+            height: max(1.5px, parent.height * v);
+            border-radius: 1px;
+            background: Theme.accent.transparentize(v > 0.01 ? 0.25 : 0.7);
+        }
+    }
+}
+
+component Stat inherits Card {
+    in property <string> title;
+    in property <string> big;
+    in property <string> line;
+    in property <[float]> spark;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 6px;
+        HorizontalLayout {
+            Text { text: root.title; color: Theme.dim; font-size: 12px; horizontal-stretch: 1; vertical-alignment: center; }
+            Text { text: root.big; color: Theme.fg; font-size: 18px; font-weight: 600; }
+        }
+        Text { text: root.line; color: Theme.dim; font-size: 12px; wrap: word-wrap; }
+        @children
+        if root.spark.length > 0 : Spark { data: root.spark; }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "MSI Center";
+    icon: @image-url("../assets/msi-center.svg");
+    background: Theme.bg;
+    preferred-width: 600px;
+    preferred-height: 800px;
+    min-width: 540px;
+    min-height: 740px;
+    default-font-size: 13px;
+
+    in-out property <int> page: 0;
+    in property <string> toast;
+    in property <bool> system-installed;
+
+    // Overzicht
+    in property <string> cpu-big;
+    in property <string> cpu-line;
+    in property <[float]> cpu-cores;
+    in property <[float]> cpu-spark;
+    in property <string> gpu-big;
+    in property <string> gpu-line;
+    in property <[float]> gpu-spark;
+    in property <string> ram-big;
+    in property <string> ram-line;
+    in property <[float]> ram-spark;
+    in property <string> fan-big;
+    in property <string> fan-line;
+    in property <string> bat-big;
+    in property <string> bat-line;
+    in property <string> bat-health;
+    in property <string> disk-big;
+    in property <string> disk-line;
+    in property <string> net-big;
+    in property <string> net-line;
+    in property <[float]> net-spark;
+
+    // Bediening (alleen tonen wat de driver echt aanbiedt)
+    in property <bool> has-ec;
+    in property <[string]> shift-modes;
+    in property <string> shift-mode;
+    in property <[string]> fan-modes;
+    in property <string> fan-mode;
+    in property <bool> has-cooler;
+    in property <bool> cooler;
+    in property <bool> has-super;
+    in property <bool> super-battery;
+    in property <bool> has-webcam;
+    in property <bool> webcam;
+    in property <bool> has-fn;
+    in property <bool> fn-swap;
+    in property <bool> has-charge;
+    in property <int> charge;
+    in property <bool> has-kbd;
+    in property <int> kbd;
+    in property <int> kbd-max;
+    in property <string> gpu-panel;
+    in property <bool> gpu-switch;
+    in property <string> gpu-mode;
+    in-out property <bool> autostart;
+    in-out property <bool> restore;
+
+    callback set-shift(string);
+    callback set-fan(string);
+    callback set-cooler(bool);
+    callback set-super-battery(bool);
+    callback set-webcam(bool);
+    callback set-fn-swap(bool);
+    callback set-charge(int);
+    callback set-kbd(int);
+    callback set-gpu-mode(string);
+    callback set-accent(color);
+    callback set-autostart(bool);
+    callback set-restore(bool);
+    callback apply-profile(int);
+
+    pure function shift-title(m: string) -> string {
+        return m == "eco" ? "Eco" : m == "comfort" ? "Comfort" : m == "sport" ? "Sport" : m == "turbo" ? "Turbo" : m;
+    }
+    pure function shift-sub(m: string) -> string {
+        return m == "eco" ? "Zuinig, stil" : m == "comfort" ? "Gebalanceerd" : m == "sport" ? "Snel" : m == "turbo" ? "Maximaal" : "";
+    }
+    pure function fan-title(m: string) -> string {
+        return m == "auto" ? "Auto" : m == "silent" ? "Silent" : m == "basic" ? "Basic" : m == "advanced" ? "Advanced" : m;
+    }
+    pure function fan-sub(m: string) -> string {
+        return m == "auto" ? "Automatisch" : m == "silent" ? "Stiller, warmer" : m == "basic" ? "Vast toerental" : m == "advanced" ? "Curve uit de EC" : "";
+    }
+
+    HorizontalLayout {
+        // ---------- Zijbalk ----------
+        Rectangle {
+            width: 68px;
+            background: Theme.side;
+            VerticalLayout {
+                padding: 12px;
+                padding-top: 18px;
+                spacing: 8px;
+                alignment: start;
+                Rectangle {
+                    height: 44px;
+                    Path {
+                        width: 26px;
+                        height: 26px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        fill: Theme.accent;
+                        commands: "M2 20 L8 4 L12 13 L16 4 L22 20 L18 20 L15.5 12 L12 19 L8.5 12 L6 20 Z";
+                    }
+                }
+                Rectangle { height: 8px; }
+                NavButton {
+                    icon: "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z";
+                    tip: "Overzicht";
+                    active: root.page == 0;
+                    clicked => { root.page = 0; }
+                }
+                NavButton {
+                    icon: "M13 2 L4 14 H11 L10 22 L20 10 H13 Z";
+                    tip: "Prestaties";
+                    active: root.page == 1;
+                    clicked => { root.page = 1; }
+                }
+                NavButton {
+                    icon: "M3 7 H18 V17 H3 Z M20.5 10 V14 M6 10 V14 M9.5 10 V14";
+                    tip: "Batterij";
+                    active: root.page == 2;
+                    clicked => { root.page = 2; }
+                }
+                NavButton {
+                    icon: "M3 6 H21 V18 H3 Z M6 9.5 H7 M9.5 9.5 H10.5 M13 9.5 H14 M16.5 9.5 H17.5 M8 14.5 H16";
+                    tip: "Systeem";
+                    active: root.page == 3;
+                    clicked => { root.page = 3; }
+                }
+                NavButton {
+                    icon: "M4 6 H20 M4 12 H20 M4 18 H20 M9 4 V8 M15 10 V14 M7 16 V20";
+                    tip: "Instellingen";
+                    active: root.page == 4;
+                    clicked => { root.page = 4; }
+                }
+            }
+        }
+
+        // ---------- Inhoud ----------
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+
+            Text {
+                text: root.page == 0 ? "Overzicht" : root.page == 1 ? "Prestaties" : root.page == 2 ? "Batterij" : root.page == 3 ? "Systeem" : "Instellingen";
+                font-size: 22px;
+                font-weight: 700;
+                color: Theme.fg;
+            }
+
+            if !root.has-ec && root.page != 0 && root.page != 4 : Card {
+                vertical-stretch: 0;
+                VerticalLayout {
+                    padding: 16px;
+                    Text {
+                        text: "De msi-ec-driver is niet gevonden. Installeer msi-ec-dkms-git en herstart (zie README).";
+                        color: Theme.warn;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            // ===== Overzicht =====
+            if root.page == 0 : VerticalLayout {
+                vertical-stretch: 0;
+                spacing: 10px;
+                Stat {
+                    title: "CPU";
+                    big: root.cpu-big;
+                    line: root.cpu-line;
+                    spark: root.cpu-spark;
+                    HorizontalLayout {
+                        spacing: 2px;
+                        height: 16px;
+                        for c in root.cpu-cores : Rectangle {
+                            background: Theme.line;
+                            border-radius: 2px;
+                            Rectangle {
+                                y: parent.height * (1 - c);
+                                height: parent.height * c;
+                                border-radius: 2px;
+                                background: Theme.accent.transparentize(0.2);
+                            }
+                        }
+                    }
+                }
+                Stat {
+                    title: "GPU";
+                    big: root.gpu-big;
+                    line: root.gpu-line;
+                    spark: root.gpu-spark;
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Stat {
+                        horizontal-stretch: 1;
+                        title: "Geheugen";
+                        big: root.ram-big;
+                        line: root.ram-line;
+                        spark: root.ram-spark;
+                    }
+                    Stat {
+                        horizontal-stretch: 1;
+                        title: "Fans";
+                        big: root.fan-big;
+                        line: root.fan-line;
+                    }
+                }
+                Stat {
+                    title: "Batterij";
+                    big: root.bat-big;
+                    line: root.bat-line;
+                    Text { text: root.bat-health; color: Theme.dim; font-size: 12px; }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Stat {
+                        horizontal-stretch: 1;
+                        title: "Schijf";
+                        big: root.disk-big;
+                        line: root.disk-line;
+                    }
+                    Stat {
+                        horizontal-stretch: 1;
+                        title: "Netwerk";
+                        big: root.net-big;
+                        line: root.net-line;
+                        spark: root.net-spark;
+                    }
+                }
+            }
+
+            // ===== Prestaties =====
+            if root.page == 1 && root.has-ec : VerticalLayout {
+                vertical-stretch: 0;
+                spacing: 12px;
+                Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+                        SectionTitle {
+                            text: "Shift mode";
+                            tip: "Bepaalt hoeveel vermogen CPU en GPU mogen gebruiken. Turbo = snelst, maar warmer en luider.";
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            for m in root.shift-modes : ChoiceTile {
+                                title: root.shift-title(m);
+                                sub: root.shift-sub(m);
+                                selected: m == root.shift-mode;
+                                clicked => { root.set-shift(m); }
+                            }
+                        }
+                    }
+                }
+                Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+                        SectionTitle {
+                            text: "Fan mode";
+                            tip: "Advanced gebruikt de fancurve die in de EC is opgeslagen (ooit ingesteld in MSI Center op Windows). Die kennen we niet, dus het geluid kan anders zijn dan je verwacht.";
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            for m in root.fan-modes : ChoiceTile {
+                                title: root.fan-title(m);
+                                sub: root.fan-sub(m);
+                                selected: m == root.fan-mode;
+                                clicked => { root.set-fan(m); }
+                            }
+                        }
+                    }
+                }
+                if root.has-cooler : Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        Row {
+                            label: "Cooler Boost";
+                            sub: "Alle fans op maximum. Dit is luid.";
+                            sub-color: root.cooler ? Theme.warn : Theme.dim;
+                            tip: "Handig bij zware games of als de laptop erg warm wordt. Zet hem weer uit als het niet meer nodig is.";
+                            Toggle {
+                                on: root.cooler;
+                                toggled(v) => { root.set-cooler(v); }
+                            }
+                        }
+                    }
+                }
+                Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+                        SectionTitle {
+                            text: "GPU-modus";
+                            tip: "Alleen Intel schakelt de NVIDIA-kaart helemaal uit (zuinigst, maar geen gamen op de RTX). Alleen-NVIDIA gaat via de MUX-optie in het BIOS. Na wisselen moet je herstarten.";
+                        }
+                        Text {
+                            text: "Scherm loopt nu via: " + root.gpu-panel;
+                            color: Theme.fg;
+                            font-size: 13px;
+                        }
+                        if root.gpu-switch : HorizontalLayout {
+                            spacing: 8px;
+                            ChoiceTile {
+                                title: "Alleen Intel";
+                                sub: "Zuinigst";
+                                selected: root.gpu-mode == "integrated";
+                                clicked => { root.set-gpu-mode("integrated"); }
+                            }
+                            ChoiceTile {
+                                title: "Hybride";
+                                sub: "NVIDIA op afroep";
+                                selected: root.gpu-mode == "hybrid";
+                                clicked => { root.set-gpu-mode("hybrid"); }
+                            }
+                        }
+                        if !root.gpu-switch : Text {
+                            text: "Om te wisselen is envycontrol nodig (zie README).";
+                            color: Theme.dim;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+
+            // ===== Batterij =====
+            if root.page == 2 : VerticalLayout {
+                vertical-stretch: 0;
+                spacing: 12px;
+                Stat {
+                    title: "Batterij";
+                    big: root.bat-big;
+                    line: root.bat-line;
+                    Text { text: root.bat-health; color: Theme.dim; font-size: 12px; }
+                }
+                if root.has-charge : Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 12px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text { text: "Laadlimiet"; color: Theme.dim; font-size: 12px; vertical-alignment: center; }
+                            VerticalLayout {
+                                alignment: center;
+                                Info { text: "Een lagere limiet laat je batterij langer meegaan. 60 % als de laptop bijna altijd aan de lader hangt."; }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Text { text: root.charge + " %"; color: Theme.fg; font-size: 16px; font-weight: 600; vertical-alignment: center; }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            ChoiceTile {
+                                title: "60 %";
+                                sub: "Altijd aan de lader";
+                                selected: root.charge == 60;
+                                clicked => { root.set-charge(60); }
+                            }
+                            ChoiceTile {
+                                title: "80 %";
+                                sub: "Gebalanceerd";
+                                selected: root.charge == 80;
+                                clicked => { root.set-charge(80); }
+                            }
+                            ChoiceTile {
+                                title: "100 %";
+                                sub: "Onderweg";
+                                selected: root.charge == 100;
+                                clicked => { root.set-charge(100); }
+                            }
+                        }
+                        Slider {
+                            minimum: 50;
+                            maximum: 100;
+                            step: 5;
+                            value: root.charge;
+                            committed(v) => { root.set-charge(v); }
+                        }
+                    }
+                }
+                if root.has-super : Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        Row {
+                            label: "Super Battery";
+                            sub: "Langer op de batterij, minder prestaties";
+                            tip: "Beperkt het vermogen sterk. Fijn onderweg zonder lader, niet om te gamen.";
+                            Toggle {
+                                on: root.super-battery;
+                                toggled(v) => { root.set-super-battery(v); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ===== Systeem =====
+            if root.page == 3 && root.has-ec : Card {
+                vertical-stretch: 0;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 16px;
+                    if root.has-webcam : Row {
+                        label: "Webcam";
+                        sub: root.webcam ? "Aan" : "Uit (onzichtbaar voor alle apps)";
+                        tip: "Zet de webcam via de EC aan of uit, net als Fn+F6.";
+                        Toggle {
+                            on: root.webcam;
+                            toggled(v) => { root.set-webcam(v); }
+                        }
+                    }
+                    if root.has-fn : Row {
+                        label: "Fn- en Windows-toets wisselen";
+                        sub: root.fn-swap ? "Gewisseld" : "Standaard";
+                        tip: "Wisselt de plek van de Fn- en de Windows/Meta-toets linksonder.";
+                        Toggle {
+                            on: root.fn-swap;
+                            toggled(v) => { root.set-fn-swap(v); }
+                        }
+                    }
+                    if root.has-kbd : VerticalLayout {
+                        spacing: 8px;
+                        HorizontalLayout {
+                            Text { text: "Toetsenbordverlichting"; color: Theme.fg; font-size: 14px; horizontal-stretch: 1; }
+                            Text { text: root.kbd == 0 ? "Uit" : root.kbd + " / " + root.kbd-max; color: Theme.dim; font-size: 13px; }
+                        }
+                        Slider {
+                            minimum: 0;
+                            maximum: root.kbd-max;
+                            step: 1;
+                            value: root.kbd;
+                            committed(v) => { root.set-kbd(v); }
+                        }
+                    }
+                }
+            }
+
+            // ===== Instellingen =====
+            if root.page == 4 : VerticalLayout {
+                vertical-stretch: 0;
+                spacing: 12px;
+                Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+                        SectionTitle {
+                            text: "Profielen";
+                            tip: "Eén klik zet shift mode, fan mode en laadlimiet tegelijk.";
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            ChoiceTile { title: "Gamen"; sub: "Turbo · 100 %"; clicked => { root.apply-profile(0); } }
+                            ChoiceTile { title: "Werk"; sub: "Comfort · 80 %"; clicked => { root.apply-profile(1); } }
+                            ChoiceTile { title: "Stil"; sub: "Eco · Silent · 80 %"; clicked => { root.apply-profile(2); } }
+                        }
+                    }
+                }
+                Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 16px;
+                        Row {
+                            label: "Accentkleur";
+                            HorizontalLayout {
+                                spacing: 8px;
+                                for c in [#E4002B, #3B82F6, #10B981, #A855F7, #F59E0B, #E5E7EB] : Rectangle {
+                                    width: 24px;
+                                    height: 24px;
+                                    border-radius: 12px;
+                                    background: c;
+                                    border-width: Theme.accent == c ? 2px : 0px;
+                                    border-color: Theme.fg;
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.set-accent(c); }
+                                    }
+                                }
+                            }
+                        }
+                        Row {
+                            label: "Starten met het systeem";
+                            sub: "Opent het venster na het inloggen";
+                            Toggle {
+                                on: root.autostart;
+                                toggled(v) => { root.set-autostart(v); }
+                            }
+                        }
+                        Row {
+                            label: "Instellingen terugzetten bij opstarten";
+                            sub: root.system-installed ? "Shift mode, laadlimiet, webcam enz." : "Eerst het systeemdeel installeren (zie README)";
+                            tip: "Een kleine service zet bij het opstarten één keer je laatste keuzes terug en stopt dan meteen.";
+                            Toggle {
+                                on: root.restore;
+                                toggled(v) => { root.set-restore(v); }
+                            }
+                        }
+                    }
+                }
+                Text {
+                    text: "MSI Center voor CachyOS · v0.1 · via msi-ec";
+                    color: Theme.dim.transparentize(0.3);
+                    font-size: 11px;
+                    horizontal-alignment: center;
+                }
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            // Hint-regel en meldingen
+            Text {
+                height: 34px;
+                text: root.toast != "" ? root.toast : Hint.text;
+                color: root.toast != "" ? Theme.accent : Theme.dim;
+                font-size: 12px;
+                wrap: word-wrap;
+                vertical-alignment: top;
+            }
+        }
+    }
+}

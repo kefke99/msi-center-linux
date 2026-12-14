@@ -1,0 +1,181 @@
+//! Instellingen lezen en schrijven via de msi-ec-driver en standaard sysfs.
+//! Er wordt nooit rechtstreeks naar EC-registers geschreven.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub const EC: &str = "/sys/devices/platform/msi-ec";
+const KBD: &str = "/sys/class/leds/msiacpi::kbd_backlight";
+
+pub fn read(p: impl AsRef<Path>) -> Option<String> {
+    fs::read_to_string(p).ok().map(|s| s.trim().to_string())
+}
+
+pub fn read_num<T: std::str::FromStr>(p: impl AsRef<Path>) -> Option<T> {
+    read(p)?.parse().ok()
+}
+
+fn write(p: impl AsRef<Path>, v: &str) -> Result<(), String> {
+    fs::write(p.as_ref(), v).map_err(|e| match e.kind() {
+        std::io::ErrorKind::PermissionDenied => {
+            "Geen rechten. Is het systeemdeel geïnstalleerd en ben je opnieuw ingelogd?".to_string()
+        }
+        _ => format!("Mislukt: {e}"),
+    })
+}
+
+fn ec(attr: &str) -> PathBuf {
+    Path::new(EC).join(attr)
+}
+
+pub fn battery_dir() -> Option<PathBuf> {
+    let mut dirs: Vec<PathBuf> = fs::read_dir("/sys/class/power_supply")
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| read(p.join("type")).as_deref() == Some("Battery"))
+        .collect();
+    dirs.sort();
+    dirs.into_iter().next()
+}
+
+/// Alles wat de app kan bedienen. `None` of een lege lijst = niet ondersteund (wordt verborgen).
+#[derive(Default, Clone)]
+pub struct Controls {
+    pub shift_modes: Vec<String>,
+    pub shift_mode: String,
+    pub fan_modes: Vec<String>,
+    pub fan_mode: String,
+    pub cooler_boost: Option<bool>,
+    pub super_battery: Option<bool>,
+    pub webcam: Option<bool>,
+    /// Some(true) = Fn en Win zijn gewisseld
+    pub fn_swap: Option<bool>,
+    pub charge_end: Option<i32>,
+    /// (huidig, maximum)
+    pub kbd: Option<(i32, i32)>,
+}
+
+fn on_off(attr: &str) -> Option<bool> {
+    read(ec(attr)).map(|v| v == "on")
+}
+
+fn ordered(list: Option<String>, order: &[&str]) -> Vec<String> {
+    let have: Vec<String> = list
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(str::to_string)
+        .collect();
+    let mut out: Vec<String> = order
+        .iter()
+        .filter(|m| have.iter().any(|h| h == *m))
+        .map(|m| m.to_string())
+        .collect();
+    // Onbekende modi (nieuwere driver) achteraan toevoegen.
+    for h in have {
+        if !out.contains(&h) {
+            out.push(h);
+        }
+    }
+    out
+}
+
+pub const SHIFT_ORDER: &[&str] = &["eco", "comfort", "sport", "turbo"];
+const FAN_ORDER: &[&str] = &["auto", "silent", "basic", "advanced"];
+
+pub fn detect() -> Controls {
+    let mut c = Controls::default();
+    if Path::new(EC).exists() {
+        c.shift_modes = ordered(read(ec("available_shift_modes")), SHIFT_ORDER);
+        c.shift_mode = read(ec("shift_mode")).unwrap_or_default();
+        c.fan_modes = ordered(read(ec("available_fan_modes")), FAN_ORDER);
+        c.fan_mode = read(ec("fan_mode")).unwrap_or_default();
+        c.cooler_boost = on_off("cooler_boost");
+        c.super_battery = on_off("super_battery");
+        c.webcam = on_off("webcam");
+        c.fn_swap = read(ec("fn_key")).map(|v| v == "left");
+    }
+    if let Some(b) = battery_dir() {
+        c.charge_end = read_num(b.join("charge_control_end_threshold"));
+    }
+    if let (Some(cur), Some(max)) = (
+        read_num::<i32>(Path::new(KBD).join("brightness")),
+        read_num::<i32>(Path::new(KBD).join("max_brightness")),
+    ) {
+        c.kbd = Some((cur, max));
+    }
+    c
+}
+
+pub fn set_shift(c: &Controls, mode: &str) -> Result<(), String> {
+    if !c.shift_modes.iter().any(|m| m == mode) {
+        return Err(format!("Shift mode '{mode}' wordt niet ondersteund"));
+    }
+    write(ec("shift_mode"), mode)
+}
+
+pub fn set_fan(c: &Controls, mode: &str) -> Result<(), String> {
+    if !c.fan_modes.iter().any(|m| m == mode) {
+        return Err(format!("Fan mode '{mode}' wordt niet ondersteund"));
+    }
+    write(ec("fan_mode"), mode)
+}
+
+fn set_switch(attr: &str, on: bool) -> Result<(), String> {
+    write(ec(attr), if on { "on" } else { "off" })
+}
+
+pub fn set_cooler_boost(on: bool) -> Result<(), String> {
+    set_switch("cooler_boost", on)
+}
+
+pub fn set_super_battery(on: bool) -> Result<(), String> {
+    set_switch("super_battery", on)
+}
+
+pub fn set_webcam(on: bool) -> Result<(), String> {
+    set_switch("webcam", on)
+}
+
+pub fn set_fn_swap(swapped: bool) -> Result<(), String> {
+    write(ec("fn_key"), if swapped { "left" } else { "right" })
+}
+
+pub fn set_charge_end(pct: i32) -> Result<(), String> {
+    let pct = pct.clamp(50, 100);
+    let b = battery_dir().ok_or("Geen batterij gevonden")?;
+    write(b.join("charge_control_end_threshold"), &pct.to_string())
+}
+
+pub fn set_kbd(level: i32) -> Result<(), String> {
+    let max: i32 = read_num(Path::new(KBD).join("max_brightness")).unwrap_or(0);
+    write(Path::new(KBD).join("brightness"), &level.clamp(0, max).to_string())
+}
+
+// ---------- GPU-modus ----------
+
+pub fn has_program(name: &str) -> bool {
+    std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()))
+        .unwrap_or(false)
+}
+
+/// Welke GPU stuurt het interne scherm aan? (alleen lezen)
+pub fn panel_gpu() -> String {
+    let Ok(entries) = fs::read_dir("/sys/class/drm") else {
+        return "onbekend".into();
+    };
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !name.contains("-eDP-") || read(e.path().join("status")).as_deref() != Some("connected") {
+            continue;
+        }
+        let card = name.split('-').next().unwrap_or_default();
+        return match read(format!("/sys/class/drm/{card}/device/vendor")).as_deref() {
+            Some("0x10de") => "NVIDIA (dGPU via MUX)".into(),
+            Some("0x8086") => "Intel (hybride)".into(),
+            _ => "onbekend".into(),
+        };
+    }
+    "onbekend".into()
+}

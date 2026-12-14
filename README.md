@@ -1,0 +1,92 @@
+# MSI Center voor CachyOS
+
+Een kleine, snelle app voor je **MSI Stealth 15 A13VF**: prestaties, fans, batterij en sensoren in één rustig venster.
+
+- Start in ongeveer 0,2 seconde en gebruikt ongeveer 24 MB geheugen.
+- Draait niet op de achtergrond. Sluit je het venster, dan is de app echt weg.
+- Meet alleen als het venster open en zichtbaar is.
+- Maakt de NVIDIA-kaart nooit wakker: slaapt de GPU, dan staat er "Slaapt".
+- Alle instellingen gaan via de officiële `msi-ec`-driver. De app schrijft nooit zelf naar de EC-chip.
+
+## Wat kan de app?
+
+| Scherm | Wat je ziet / doet |
+|---|---|
+| **Overzicht** | CPU (gebruik per kern, kloksnelheid, temperatuur, vermogen), GPU, geheugen, fans, batterij, schijven en netwerk, met grafiekjes van de laatste minuut |
+| **Prestaties** | Shift mode (Eco / Comfort / Turbo), fan mode, Cooler Boost, GPU-modus |
+| **Batterij** | Laadlimiet (60 / 80 / 100 % of het schuifje), Super Battery |
+| **Systeem** | Webcam aan/uit, Fn- en Windows-toets wisselen, toetsenbordverlichting |
+| **Instellingen** | Profielen (Gamen / Werk / Stil), accentkleur, starten bij inloggen, instellingen terugzetten na opstarten |
+
+Ga met je muis over een **?** voor een korte uitleg onderaan het venster.
+
+## Installeren
+
+Eenmalig nodig (heb je al gedaan): de driver `msi-ec-dkms-git` en Rust (`sudo pacman -S --needed rust`).
+
+1. Bouw en installeer de app:
+   ```bash
+   ./install.sh
+   ```
+2. Installeer het systeemdeel. Dit geeft de app rechten en zet de opstart-service klaar:
+   ```bash
+   sudo ./system/install-system.sh
+   ```
+3. **Log uit en weer in.** Daarna staat **MSI Center** in het startmenu.
+
+## Updaten
+
+Na een wijziging in de code start je gewoon opnieuw `./install.sh`.
+
+## Verwijderen
+
+```bash
+./uninstall.sh
+```
+
+Dit haalt alles weg wat in de lijst hieronder staat en vraagt om je wachtwoord voor het systeemdeel.
+De driver en Rust blijven staan. Wil je die ook weg:
+```bash
+sudo pacman -R msi-ec-dkms-git rust
+```
+
+## Wat wordt er op je systeem gezet?
+
+**In je eigen map (zonder sudo):**
+- `~/.local/bin/msi-center`: de app
+- `~/.local/share/applications/msi-center.desktop`: het item in het startmenu
+- `~/.local/share/icons/hicolor/scalable/apps/msi-center.svg`: het icoon
+- `~/.config/msi-center/settings`: je accentkleur
+- `~/.config/autostart/msi-center.desktop`: alleen als je "Starten met het systeem" aanzet
+
+**Systeem (via `sudo ./system/install-system.sh`):**
+- Groep `msi`, met jouw account als lid
+- `/etc/udev/rules.d/99-msi-center.rules`: geeft groep `msi` schrijfrecht op alleen de msi-ec-instellingen, de laadlimiet en de toetsenbordverlichting, plus leesrecht op het CPU-vermogen
+- `/usr/local/lib/msi-center/msi-center-apply`: het hulpscript voor die rechten en het terugzetten
+- `/etc/systemd/system/msi-center-restore.service`: draait één keer bij het opstarten, zet je laatste keuzes terug en stopt
+- `/var/lib/msi-center/state`: je laatste keuzes (shift mode, laadlimiet enz.)
+- `/usr/local/lib/msi-center/msi-center-gpumode` en `/usr/share/polkit-1/actions/org.msicenter.gpumode.policy`: alleen voor het wisselen van de GPU-modus (vraagt altijd je wachtwoord)
+
+## GPU-modus
+
+- **Hybride** (standaard): het scherm loopt via Intel en de NVIDIA-kaart springt bij als een game hem nodig heeft. Daarna gaat hij vanzelf weer slapen.
+- **Alleen Intel**: de NVIDIA-kaart gaat helemaal uit. Dat is het zuinigst, maar je kunt dan niet gamen op de RTX.
+- **Alleen NVIDIA** gaat via de MUX-switch. Op Linux kan dat alleen veilig in het BIOS, als die optie er is.
+
+Om te kunnen wisselen heb je `envycontrol` nodig:
+```bash
+paru -S envycontrol
+```
+Na het wisselen moet je herstarten.
+
+## Sneltoets (optioneel)
+
+`msi-center --cycle-shift` wisselt naar de volgende shift mode en toont een korte melding.
+Je kunt dit in KDE aan een sneltoets koppelen via Systeeminstellingen → Sneltoetsen → Nieuw → Commando.
+
+## Voor nieuwsgierigen
+
+- Rust + Slint, met een software-renderer: geen OpenGL, dus de NVIDIA-GPU wordt nooit gewekt.
+- NVML (`libnvidia-ml`) wordt pas geladen als de GPU al wakker is. Na een paar seconden 0 % gebruik laat de app hem 20 seconden met rust, zodat hij kan inslapen.
+- Code: `src/` (Rust), `ui/app.slint` (interface), `system/` (rechten en opstart-service).
+- Opstarttijd meten: `MSI_CENTER_BENCH=1 msi-center`
