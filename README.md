@@ -55,6 +55,7 @@ sudo pacman -R msi-ec-dkms-git rust
 **In je eigen map (zonder sudo):**
 - `~/.local/bin/msi-center`: de app
 - `~/.local/share/applications/msi-center.desktop`: het item in het startmenu
+- `~/.local/share/applications/msi-center-cycle-shift.desktop` en een regel in `~/.config/kglobalshortcutsrc`: de sneltoets Meta+Alt+M
 - `~/.local/share/icons/hicolor/scalable/apps/msi-center.svg`: het icoon
 - `~/.config/msi-center/settings`: je accentkleur
 - `~/.config/autostart/msi-center.desktop`: alleen als je "Starten met het systeem" aanzet
@@ -79,10 +80,13 @@ paru -S envycontrol
 ```
 Na het wisselen moet je herstarten.
 
-## Sneltoets (optioneel)
+## Sneltoets
 
-`msi-center --cycle-shift` wisselt naar de volgende shift mode en toont een korte melding.
-Je kunt dit in KDE aan een sneltoets koppelen via Systeeminstellingen → Sneltoetsen → Nieuw → Commando.
+**Meta+Alt+M** wisselt naar de volgende shift mode (Eco → Comfort → Turbo) en toont een korte melding rechtsonder.
+De Meta-toets is de Windows-toets.
+
+Andere toets kiezen: Systeeminstellingen → Sneltoetsen → zoek "MSI Center".
+Uit de terminal werkt het ook: `msi-center --cycle-shift` of `msi-center --shift turbo`.
 
 ## Voor nieuwsgierigen
 

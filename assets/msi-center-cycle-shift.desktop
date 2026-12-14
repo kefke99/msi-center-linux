@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=MSI Center: shift mode wisselen
+Comment=Wisselt naar de volgende shift mode (Eco, Comfort, Turbo)
+Exec=@BIN@ --cycle-shift
+Icon=msi-center
+NoDisplay=true
+X-KDE-Shortcuts=Meta+Alt+M
