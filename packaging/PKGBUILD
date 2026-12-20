@@ -1,0 +1,56 @@
+# Maintainer: kefke99 <17219905+kefke99@users.noreply.github.com>
+# Pakket voor Arch en CachyOS. Zelf bouwen: ./packaging/build.sh
+pkgname=msi-center-linux
+pkgver=0.3.0
+pkgrel=1
+pkgdesc="Lightweight MSI Center alternative: performance, fans, battery, sensors and headsets"
+arch=('x86_64')
+url="https://github.com/kefke99/msi-center-linux"
+license=('MIT')
+depends=('glibc' 'gcc-libs' 'wayland' 'libxkbcommon' 'fontconfig' 'pipewire' 'wireplumber' 'polkit' 'libnotify' 'headsetcontrol')
+makedepends=('cargo' 'git')
+optdepends=('msi-ec-dkms-git: laptop controls such as shift mode, fans and webcam (AUR)'
+            'envycontrol: switch GPU mode (AUR)')
+install=msi-center-linux.install
+options=('!debug' '!lto')
+source=("$pkgname::${MSI_CENTER_SRC:-git+$url.git#tag=v$pkgver}")
+sha256sums=('SKIP')
+
+build() {
+    cd "$pkgname"
+    # Moet op elke 64-bits pc draaien, dus niet de "native" vlaggen uit makepkg.conf.
+    export CFLAGS="-O2 -march=x86-64" CXXFLAGS="-O2 -march=x86-64"
+    export RUSTFLAGS="-C target-cpu=x86-64 --remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+    export CARGO_TARGET_DIR="$srcdir/target"
+    cargo build --release --locked
+}
+
+check() {
+    cd "$pkgname"
+    # Zelfde bestanden als de app zelf gebruikt; de paden moeten na het aanpassen kloppen.
+    ! sed 's|/usr/local/lib/msi-center|/usr/lib/msi-center|g' system/* | grep -q '/usr/local'
+}
+
+package() {
+    cd "$pkgname"
+    local f lib=usr/lib/msi-center
+    install -Dm755 "$srcdir/target/release/msi-center" "$pkgdir/usr/bin/msi-center"
+    install -Dm755 -t "$pkgdir/$lib" system/msi-center-apply system/msi-center-gpumode
+    install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" system/70-msi-center-headset.rules system/99-msi-center.rules
+    install -Dm644 -t "$pkgdir/usr/lib/systemd/system" system/msi-center-restore.service
+    install -Dm644 -t "$pkgdir/usr/share/polkit-1/actions" system/org.msicenter.gpumode.policy
+    sed -i 's|/usr/local/lib/msi-center|/usr/lib/msi-center|g' \
+        "$pkgdir"/usr/lib/udev/rules.d/*.rules \
+        "$pkgdir/usr/lib/systemd/system/msi-center-restore.service" \
+        "$pkgdir/usr/share/polkit-1/actions/org.msicenter.gpumode.policy"
+
+    install -Dm644 packaging/sysusers.conf "$pkgdir/usr/lib/sysusers.d/msi-center.conf"
+    install -Dm644 packaging/tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/msi-center.conf"
+    install -Dm644 assets/msi-center.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/msi-center.svg"
+    install -d "$pkgdir/usr/share/applications" "$pkgdir/usr/share/kglobalaccel"
+    sed 's|@BIN@|msi-center|' assets/msi-center.desktop > "$pkgdir/usr/share/applications/msi-center.desktop"
+    # Plasma leest standaardsneltoetsen (Meta+Alt+M) uit deze map.
+    sed 's|@BIN@|msi-center|' assets/msi-center-cycle-shift.desktop > "$pkgdir/usr/share/kglobalaccel/msi-center-cycle-shift.desktop"
+    chmod 644 "$pkgdir"/usr/share/applications/*.desktop "$pkgdir"/usr/share/kglobalaccel/*.desktop
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

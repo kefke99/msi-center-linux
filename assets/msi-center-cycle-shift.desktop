@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=MSI Center: shift mode wisselen
-Comment=Wisselt naar de volgende shift mode (Eco, Comfort, Turbo)
+Name=MSI Center: switch shift mode
+Name[nl]=MSI Center: shift mode wisselen
+Comment=Switches to the next shift mode (Eco, Comfort, Turbo)
+Comment[nl]=Wisselt naar de volgende shift mode (Eco, Comfort, Turbo)
 Exec=@BIN@ --cycle-shift
 Icon=msi-center
 NoDisplay=true

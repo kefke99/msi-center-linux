@@ -1,11 +1,13 @@
 [Desktop Entry]
 Type=Application
 Name=MSI Center
-GenericName=Laptopbediening
-Comment=Prestaties, fans, batterij en sensoren van je MSI-laptop
+GenericName=Laptop control
+GenericName[nl]=Laptopbediening
+Comment=Performance, fans, battery, sensors and headset for MSI laptops
+Comment[nl]=Prestaties, fans, batterij, sensoren en koptelefoon voor MSI-laptops
 Exec=@BIN@
 Icon=msi-center
 Terminal=false
 Categories=System;Settings;HardwareSettings;
-Keywords=msi;fan;battery;batterij;turbo;cooler;
+Keywords=msi;fan;battery;batterij;turbo;cooler;headset;equalizer;
 StartupWMClass=msi-center

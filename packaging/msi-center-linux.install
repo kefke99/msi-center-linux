@@ -1,0 +1,59 @@
+# Draait als root bij installeren en verwijderen.
+_user() {
+    if [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != root ]; then
+        echo "$SUDO_USER"
+    elif [ -n "$PKEXEC_UID" ]; then
+        id -nu "$PKEXEC_UID"
+    fi
+}
+
+_apply() {
+    systemd-sysusers msi-center.conf
+    systemd-tmpfiles --create msi-center.conf
+    udevadm control --reload
+    /usr/lib/msi-center/msi-center-apply perms
+    # Razer Barracuda X Chroma: regel meteen toepassen als de dongle er al in zit.
+    for h in /sys/class/hidraw/*; do
+        if grep -qs '^HID_ID=0003:00001532:00000574$' "$h/device/uevent"; then
+            udevadm trigger --action=change "$h"
+        fi
+    done
+}
+
+post_install() {
+    _apply
+    systemctl enable msi-center-restore.service
+    u=$(_user)
+    if [ -n "$u" ]; then
+        usermod -aG msi "$u"
+    else
+        echo "==> Run this once:  sudo usermod -aG msi YOUR_USERNAME"
+    fi
+    if ! modinfo msi-ec >/dev/null 2>&1 || ! pacman -Qq msi-ec-dkms-git >/dev/null 2>&1; then
+        echo "==> MSI laptop? Also install the driver from the AUR:  paru -S msi-ec-dkms-git"
+    fi
+    echo "==> Restart your computer once. Then open MSI Center from the start menu."
+}
+
+post_upgrade() {
+    _apply
+}
+
+pre_remove() {
+    systemctl disable msi-center-restore.service
+    u=$(_user)
+    if [ -n "$u" ]; then
+        # Alleen de equalizer van deze app; je eigen instellingen in ~/.config/msi-center blijven staan.
+        runuser -u "$u" -- env XDG_RUNTIME_DIR="/run/user/$(id -u "$u")" msi-center --eq-remove
+    fi
+}
+
+post_remove() {
+    # Ook via install-system.sh geïnstalleerd? Dan zijn groep en map nog in gebruik.
+    if [ ! -e /usr/local/lib/msi-center ]; then
+        rm -rf /var/lib/msi-center
+        groupdel msi 2>/dev/null
+    fi
+    systemctl daemon-reload
+    udevadm control --reload
+}

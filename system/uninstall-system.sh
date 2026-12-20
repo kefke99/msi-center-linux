@@ -1,8 +1,13 @@
 #!/bin/bash
 # MSI Center - systeemdeel verwijderen. Start met: sudo ./system/uninstall-system.sh
 set -uo pipefail
+
+# Nederlands als je systeem Nederlands is, anders Engels.
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in nl*) NL=1 ;; *) NL= ;; esac
+t() { if [ -n "$NL" ]; then echo "$1"; else echo "$2"; fi; }
 if [ "$EUID" -ne 0 ]; then
-    echo "Start dit script met sudo: sudo ./system/uninstall-system.sh"
+    t "Start dit script met sudo: sudo ./system/uninstall-system.sh" \
+        "Run this script with sudo: sudo ./system/uninstall-system.sh"
     exit 1
 fi
 
@@ -20,4 +25,5 @@ groupdel msi 2>/dev/null
 systemctl daemon-reload
 udevadm control --reload
 
-echo "Systeemdeel van MSI Center verwijderd. Na een herstart zijn alle rechten weer standaard."
+t "Systeemdeel van MSI Center verwijderd. Na een herstart zijn alle rechten weer standaard." \
+    "MSI Center system part removed. After a reboot all permissions are back to default."

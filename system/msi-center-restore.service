@@ -1,5 +1,5 @@
 [Unit]
-Description=MSI Center: rechten zetten en laatste instellingen terugzetten
+Description=MSI Center: set permissions and restore the last settings
 After=systemd-modules-load.service systemd-udevd.service
 ConditionPathExists=/sys/devices/platform/msi-ec
 

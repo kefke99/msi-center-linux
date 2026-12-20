@@ -3,15 +3,22 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Nederlands als je systeem Nederlands is, anders Engels.
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in nl*) NL=1 ;; *) NL= ;; esac
+t() { if [ -n "$NL" ]; then echo "$1"; else echo "$2"; fi; }
+
 if ! command -v cargo >/dev/null; then
-    echo "Rust ontbreekt. Installeer het eerst met:  sudo pacman -S --needed rust"
+    t "Rust ontbreekt. Installeer het eerst met:  sudo pacman -S --needed rust" \
+        "Rust is missing. Install it first with:  sudo pacman -S --needed rust"
     exit 1
 fi
 
-echo "1/4 Bouwen (eerste keer duurt een paar minuten)…"
+t "1/4 Bouwen (eerste keer duurt een paar minuten)…" \
+    "1/4 Building (takes a few minutes the first time)…"
 cargo build --release
 
-echo "2/4 App, icoon en menu-item plaatsen"
+t "2/4 App, icoon en menu-item plaatsen" \
+    "2/4 Installing the app, icon and menu entry"
 install -Dm755 target/release/msi-center "$HOME/.local/bin/msi-center"
 install -Dm644 assets/msi-center.svg "$HOME/.local/share/icons/hicolor/scalable/apps/msi-center.svg"
 mkdir -p "$HOME/.local/share/applications"
@@ -22,15 +29,17 @@ kbuildsycoca6 >/dev/null 2>&1 || true
 
 # Sneltoets Meta+Alt+M: volgende shift mode (alleen bij de eerste installatie)
 if ! grep -q 'msi-center-cycle-shift.desktop' "$HOME/.config/kglobalshortcutsrc" 2>/dev/null; then
-    ID="['msi-center-cycle-shift.desktop','_launch','MSI Center: shift mode wisselen','MSI Center: shift mode wisselen']"
+    NAME="$(t 'MSI Center: shift mode wisselen' 'MSI Center: switch shift mode')"
+    ID="['msi-center-cycle-shift.desktop','_launch','$NAME','$NAME']"
     gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel \
         --method org.kde.KGlobalAccel.doRegister "$ID" >/dev/null 2>&1 &&
     gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel \
         --method org.kde.KGlobalAccel.setForeignShortcut "$ID" "[402653261]" >/dev/null 2>&1 &&
-    echo "    Sneltoets Meta+Alt+M ingesteld (shift mode wisselen)"
+    t "    Sneltoets Meta+Alt+M ingesteld (shift mode wisselen)" "    Shortcut Meta+Alt+M set (switch shift mode)"
 fi
 
-echo "3/4 Equalizer voor de koptelefoon (PipeWire)"
+t "3/4 Equalizer voor de koptelefoon (PipeWire)" \
+    "3/4 Equalizer for the headset (PipeWire)"
 EQ_DIR="$HOME/.config/pipewire/filter-chain.conf.d"
 EQ_NEW="$EQ_DIR/msi-center-headset-eq.conf"
 EQ_OLD="$EQ_DIR/razer-barracuda-eq.conf"
@@ -44,10 +53,12 @@ if [ -f "$EQ_NEW" ] || [ -f "$EQ_OLD" ] || grep -qs '^PRODUCT=1532/574/' /sys/bu
         if echo "0e3a0b6c8fb8072b60c551c1abc3135f23bce9b7aa6972b20352a4fbd9769afd  $EQ_OLD" | sha256sum -c --status; then
             EQ_ARGS=(--mijn-eq)
         else
-            echo "    Let op: je oude EQ is aangepast en kan niet worden omgerekend. Je begint met 'Plat'."
+            t "    Let op: je oude EQ is aangepast en kan niet worden omgerekend. Je begint met 'Plat'." \
+                "    Note: your old EQ was modified and cannot be converted. You start with 'Flat'."
         fi
         mv --backup=numbered "$EQ_OLD" "$BACKUP/"
-        echo "    Oude EQ bewaard in $BACKUP (uninstall.sh zet hem terug)"
+        t "    Oude EQ bewaard in $BACKUP (uninstall.sh zet hem terug)" \
+            "    Old EQ kept in $BACKUP (uninstall.sh puts it back)"
     fi
     EQ_BEFORE="$(cat "$EQ_NEW" 2>/dev/null || true)"
     "$HOME/.local/bin/msi-center" --eq-install "${EQ_ARGS[@]}"
@@ -57,32 +68,41 @@ if [ -f "$EQ_NEW" ] || [ -f "$EQ_OLD" ] || grep -qs '^PRODUCT=1532/574/' /sys/bu
     fi
     if [ "$EQ_BEFORE" != "$(cat "$EQ_NEW")" ] || ! systemctl --user is-active --quiet filter-chain.service; then
         systemctl --user restart filter-chain.service
-        echo "    Equalizer actief (je geluid kan heel even haperen)"
+        t "    Equalizer actief (je geluid kan heel even haperen)" \
+            "    Equalizer active (your sound may stutter for a moment)"
     fi
 else
-    echo "    Geen Razer Barracuda X Chroma gevonden: overgeslagen."
-    echo "    Heb je hem wel? Steek de dongle erin en start ./install.sh opnieuw."
+    t "    Geen Razer Barracuda X Chroma gevonden: overgeslagen." \
+        "    No Razer Barracuda X Chroma found: skipped."
+    t "    Voor elke koptelefoon: open de app, ga naar Audio en klik op 'Stel in'." \
+        "    For any headset: open the app, go to Audio and click 'Set up'."
 fi
 
 if pgrep -x -u "$USER" msi-center >/dev/null; then
-    echo "    De app stond open en wordt opnieuw gestart"
+    t "    De app stond open en wordt opnieuw gestart" \
+        "    The app was open and is being restarted"
     pkill -x -u "$USER" msi-center || true
     for _ in $(seq 50); do pgrep -x -u "$USER" msi-center >/dev/null || break; sleep 0.1; done
     setsid "$HOME/.local/bin/msi-center" >/dev/null 2>&1 < /dev/null &
 fi
 
-echo "4/4 Systeemdeel"
+t "4/4 Systeemdeel" \
+    "4/4 System part"
 if [ -f /etc/systemd/system/msi-center-restore.service ] &&
     cmp -s system/msi-center-apply /usr/local/lib/msi-center/msi-center-apply &&
     cmp -s system/70-msi-center-headset.rules /etc/udev/rules.d/70-msi-center-headset.rules; then
-    echo "    Systeemdeel is al geïnstalleerd en up-to-date."
+    t "    Systeemdeel is al geïnstalleerd en up-to-date." \
+        "    The system part is already installed and up to date."
 else
-    echo "    Voer nu zelf uit (geeft de app rechten en zet de opstart-service klaar):"
+    t "    Voer nu zelf uit (geeft de app rechten en zet de opstart-service klaar):" \
+        "    Now run this yourself (gives the app access and sets up the startup service):"
     echo
     echo "        sudo ./system/install-system.sh"
     echo
-    echo "    Was dit de eerste installatie? Log daarna uit en weer in."
+    t "    Was dit de eerste installatie? Log daarna uit en weer in." \
+        "    Was this the first installation? Then log out and back in."
 fi
 
 echo
-echo "Klaar. Je vindt MSI Center in het startmenu."
+t "Klaar. Je vindt MSI Center in het startmenu." \
+    "Done. You can find MSI Center in the start menu."

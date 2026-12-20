@@ -1,38 +1,49 @@
 #!/bin/bash
 # MSI Center - systeemdeel installeren. Start met: sudo ./system/install-system.sh
 set -euo pipefail
+
+# Nederlands als je systeem Nederlands is, anders Engels.
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in nl*) NL=1 ;; *) NL= ;; esac
+t() { if [ -n "$NL" ]; then echo "$1"; else echo "$2"; fi; }
 if [ "$EUID" -ne 0 ]; then
-    echo "Start dit script met sudo: sudo ./system/install-system.sh"
+    t "Start dit script met sudo: sudo ./system/install-system.sh" \
+        "Run this script with sudo: sudo ./system/install-system.sh"
     exit 1
 fi
 USERNAME="${SUDO_USER:?Start dit script met sudo vanuit je eigen account}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
-echo "1/6 Groep 'msi' aanmaken en $USERNAME toevoegen"
+t "1/6 Groep 'msi' aanmaken en $USERNAME toevoegen" \
+    "1/6 Creating group 'msi' and adding $USERNAME"
 groupadd -r -f msi
 usermod -aG msi "$USERNAME"
 
-echo "2/6 Hulpscripts plaatsen in /usr/local/lib/msi-center/"
+t "2/6 Hulpscripts plaatsen in /usr/local/lib/msi-center/" \
+    "2/6 Installing helper scripts in /usr/local/lib/msi-center/"
 install -Dm755 "$HERE/msi-center-apply" /usr/local/lib/msi-center/msi-center-apply
 install -Dm755 "$HERE/msi-center-gpumode" /usr/local/lib/msi-center/msi-center-gpumode
 
-echo "3/6 udev-regels en polkit-regel plaatsen"
+t "3/6 udev-regels en polkit-regel plaatsen" \
+    "3/6 Installing udev rules and polkit policy"
 install -Dm644 "$HERE/99-msi-center.rules" /etc/udev/rules.d/99-msi-center.rules
 install -Dm644 "$HERE/70-msi-center-headset.rules" /etc/udev/rules.d/70-msi-center-headset.rules
 install -Dm644 "$HERE/org.msicenter.gpumode.policy" /usr/share/polkit-1/actions/org.msicenter.gpumode.policy
 
-echo "4/6 Map voor opgeslagen instellingen: /var/lib/msi-center"
+t "4/6 Map voor opgeslagen instellingen: /var/lib/msi-center" \
+    "4/6 Folder for saved settings: /var/lib/msi-center"
 install -d -m 2775 -g msi /var/lib/msi-center
 if [ ! -f /var/lib/msi-center/state ]; then
     install -m 0664 -g msi /dev/null /var/lib/msi-center/state
 fi
 
-echo "5/6 Opstart-service activeren (draait 1x bij opstarten en stopt dan)"
+t "5/6 Opstart-service activeren (draait 1x bij opstarten en stopt dan)" \
+    "5/6 Enabling the startup service (runs once at boot, then stops)"
 install -Dm644 "$HERE/msi-center-restore.service" /etc/systemd/system/msi-center-restore.service
 systemctl daemon-reload
 systemctl enable msi-center-restore.service
 
-echo "6/6 Rechten nu meteen toepassen"
+t "6/6 Rechten nu meteen toepassen" \
+    "6/6 Applying permissions now"
 udevadm control --reload
 /usr/local/lib/msi-center/msi-center-apply perms
 # Koptelefoon: regel meteen toepassen als de dongle er al in zit.
@@ -43,4 +54,5 @@ for h in /sys/class/hidraw/*; do
 done
 
 echo
-echo "Klaar. Was dit de eerste keer? Log dan uit en weer in, zodat je account lid is van groep 'msi'."
+t "Klaar. Was dit de eerste keer? Log dan uit en weer in, zodat je account lid is van groep 'msi'." \
+    "Done. Was this the first time? Then log out and back in, so your account joins group 'msi'."
