@@ -53,7 +53,7 @@ A small, fast app for MSI laptops on Linux: performance, fans, battery, sensors 
    ```
 3. Get the code:
    ```bash
-   git clone https://github.com/GEBRUIKERSNAAM/msi-center-linux.git
+   git clone https://github.com/kefke99/msi-center-linux.git
    ```
    ```bash
    cd msi-center-linux

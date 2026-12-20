@@ -107,7 +107,7 @@ De uitleg is voor Arch en CachyOS.
    ```
 3. Haal de code op:
    ```bash
-   git clone https://github.com/GEBRUIKERSNAAM/msi-center-linux.git
+   git clone https://github.com/kefke99/msi-center-linux.git
    ```
    ```bash
    cd msi-center-linux
