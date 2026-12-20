@@ -110,15 +110,6 @@ fn title(mode: &str) -> String {
 fn cli(args: &[String]) -> i32 {
     match args[0].as_str() {
         "--headset" => return headset::print_status(),
-        "--headset-sleep" => {
-            return match args.get(1).and_then(|v| v.parse().ok()) {
-                Some(m @ (0 | 15 | 30)) => headset::test_sleep(m),
-                _ => {
-                    println!("Gebruik: msi-center --headset-sleep 0|15|30");
-                    1
-                }
-            }
-        }
         "--eq-install" => return audio_tab::install_eq(args.iter().any(|a| a == "--mijn-eq")),
         _ => {}
     }

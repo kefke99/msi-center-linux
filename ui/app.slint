@@ -276,6 +276,7 @@ export global Audio {
     in property <bool> has-sidetone;
     in property <bool> sidetone;
     in property <int> sidetone-level;
+    in property <int> sleep: -1;
     in property <string> hw-eq;
 
     in property <bool> has-sink;
@@ -310,6 +311,7 @@ export global Audio {
     callback delete-preset(string);
     callback set-sidetone(bool);
     callback set-sidetone-level(int);
+    callback set-sleep(int);
     callback hw-eq-off();
     callback make-default();
     callback set-volume(int);
@@ -762,11 +764,11 @@ component EqPage inherits Card {
     }
 }
 
-component SidetonePage inherits Card {
+component MorePage inherits Card {
     VerticalLayout {
         padding: 16px;
         spacing: 16px;
-        if !Audio.has-sidetone : Text {
+        if !Audio.has-sidetone && Audio.sleep < 0 : Text {
             text: "Zet de koptelefoon aan om dit te gebruiken.";
             color: Theme.dim;
         }
@@ -790,6 +792,23 @@ component SidetonePage inherits Card {
             }
             Text { text: Audio.sidetone-level + " / 15"; width: 50px; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; }
         }
+        if Audio.sleep >= 0 : VerticalLayout {
+            spacing: 10px;
+            Row {
+                label: "Automatisch uitschakelen";
+                sub: Audio.sleep == 0 ? "Blijft altijd aan" : "Na " + Audio.sleep + " minuten zonder gebruik";
+                tip: "Spaart de batterij van de koptelefoon. Met sidetone aan gaat hij niet vanzelf uit.";
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                for m in [15, 30, 0] : Chip {
+                    base: 130px;
+                    text: m == 0 ? "Nooit" : m + " minuten";
+                    selected: Audio.sleep == m;
+                    clicked => { Audio.set-sleep(m); }
+                }
+            }
+        }
     }
 }
 
@@ -807,11 +826,11 @@ component AudioPage inherits Flickable {
             spacing: 8px;
             Chip { base: 130px; text: "Equalizer"; selected: root.section == 0; clicked => { root.section = 0; } }
             Chip { base: 130px; text: "Verlichting"; selected: root.section == 1; clicked => { root.section = 1; } }
-            Chip { base: 130px; text: "Sidetone"; selected: root.section == 2; clicked => { root.section = 2; } }
+            Chip { base: 130px; text: "Overig"; selected: root.section == 2; clicked => { root.section = 2; } }
         }
         if root.section == 0 : EqPage { }
         if root.section == 1 : LightPage { }
-        if root.section == 2 : SidetonePage { }
+        if root.section == 2 : MorePage { }
     }
 }
 

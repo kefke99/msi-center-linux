@@ -16,7 +16,7 @@ Een kleine, snelle app voor je **MSI Stealth 15 A13VF**: prestaties, fans, batte
 | **Prestaties** | Shift mode (Eco / Comfort / Turbo), fan mode, Cooler Boost, GPU-modus |
 | **Batterij** | Laadlimiet (60 / 80 / 100 % of het schuifje), Super Battery |
 | **Systeem** | Webcam aan/uit, Fn- en Windows-toets wisselen, toetsenbordverlichting |
-| **Audio** | Razer Barracuda X Chroma: batterij, volume, equalizer, verlichting, sidetone |
+| **Audio** | Razer Barracuda X Chroma: batterij, volume, equalizer, verlichting, sidetone, automatisch uit |
 | **Instellingen** | Profielen (Gamen / Werk / Stil, ook met EQ en verlichting), accentkleur, starten bij inloggen, instellingen terugzetten na opstarten |
 
 Ga met je muis over een **?** voor een korte uitleg onderaan het venster.
@@ -28,6 +28,7 @@ Werkt via de **USB-dongle** (2.4 GHz). Razer-software, OpenRazer of OpenRGB is n
 - **Equalizer:** 10 banden van 31 Hz tot 16 kHz (±12 dB), zes vaste presets en je eigen presets. Hij werkt alleen op de koptelefoon, nooit op je speakers, en blijft werken als de app dicht is.
 - **Verlichting:** vaste kleur, ademen, spectrum, golf of uit, met helderheid.
 - **Sidetone:** hoor je eigen stem, met 16 niveaus. De koptelefoon onthoudt dit zelf.
+- **Automatisch uitschakelen:** na 15 of 30 minuten, of nooit. Ook dit onthoudt de koptelefoon zelf.
 - **Batterij:** percentage, opladen ja/nee en een melding bij 15 %.
 - **Profielen:** zet je EQ en verlichting goed en klik bij Instellingen op "Bewaar huidige".
 
@@ -39,7 +40,6 @@ Werkt via de **USB-dongle** (2.4 GHz). Razer-software, OpenRazer of OpenRGB is n
 | Verlichting terugzetten en batterijmelding als de app dicht is | Daarvoor zou er altijd iets op de achtergrond moeten draaien. |
 | Instellen via Bluetooth | De bekende commando's werken alleen via de dongle. |
 | Zien of de koptelefoon uit staat of op Bluetooth zit | De dongle meldt in beide gevallen hetzelfde. |
-| Automatisch uitschakelen instellen | Nog niet bevestigd op deze koptelefoon. Het kan wel in de Razer Audio-app op je telefoon. |
 | THX / 7.1-geluid | Dat is Windows-software van Razer. |
 
 De EQ-presets van Razer zelf (Game, Music, Movie) zet de app uit, zodat je geen twee equalizers over elkaar hoort.

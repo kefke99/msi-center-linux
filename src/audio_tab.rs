@@ -195,6 +195,7 @@ impl AudioTab {
         on!(on_delete_preset, |t, n: SharedString| t.delete_preset(&n));
         on!(on_set_sidetone, |t, v: bool| t.send(headset::Cmd::Sidetone(v)));
         on!(on_set_sidetone_level, |t, v: i32| t.send(headset::Cmd::SidetoneLevel(v as u8)));
+        on!(on_set_sleep, |t, v: i32| t.send(headset::Cmd::Sleep(v as u8)));
         on!(on_hw_eq_off, |t| t.send(headset::Cmd::HwEqOff));
         on!(on_make_default, |t| {
             let _ = t.audio.send(eq::Cmd::MakeDefault);
@@ -264,6 +265,7 @@ impl AudioTab {
         a.set_has_sidetone(s.sidetone.is_some() && s.sidetone_level.is_some());
         a.set_sidetone(s.sidetone.unwrap_or(false));
         a.set_sidetone_level(s.sidetone_level.map_or(0, i32::from));
+        a.set_sleep(s.sleep.map_or(-1, i32::from));
         a.set_hw_eq(match (s.hw_eq, s.hw_curve) {
             (Some(7), _) => "Game",
             (Some(8), _) => "Music",

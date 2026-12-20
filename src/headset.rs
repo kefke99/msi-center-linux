@@ -55,6 +55,8 @@ pub struct Status {
     pub mic_muted: Option<bool>,
     pub sidetone: Option<bool>,
     pub sidetone_level: Option<u8>,
+    /// Automatisch uit na zoveel minuten (0 = nooit).
+    pub sleep: Option<u8>,
     /// EQ-stand in de koptelefoon zelf.
     pub hw_eq: Option<u8>,
     pub hw_curve: Option<[i8; 10]>,
@@ -80,6 +82,7 @@ impl Status {
             MIC_MUTED if v <= 1 => self.mic_muted = Some(v == 1),
             SIDETONE if v <= 1 => self.sidetone = Some(v == 1),
             SIDETONE_LEVEL if v <= SIDETONE_MAX => self.sidetone_level = Some(v),
+            SLEEP => self.sleep = Some(v),
             EQ_PRESET => self.hw_eq = Some(v),
             EQ_CURVE if m.data.len() == 10 => {
                 let mut c = [0i8; 10];
@@ -313,6 +316,8 @@ pub enum Cmd {
     Light(Light),
     Sidetone(bool),
     SidetoneLevel(u8),
+    /// Minuten: 0, 15 of 30.
+    Sleep(u8),
     /// EQ in de koptelefoon uit (stand "Custom"), zodat alleen de app-EQ werkt.
     HwEqOff,
     Quit,
@@ -535,7 +540,7 @@ impl Worker {
         // De eerste vraag bepaalt of de koptelefoon er is (uit of op Bluetooth = geen antwoord).
         let alive = d.get(BATTERY).is_some() || d.get(BATTERY).is_some();
         if alive {
-            for p in [CHARGING, SIDETONE, SIDETONE_LEVEL, EQ_PRESET] {
+            for p in [CHARGING, SIDETONE, SIDETONE_LEVEL, SLEEP, EQ_PRESET] {
                 d.get(p);
             }
             if manage {
@@ -593,6 +598,7 @@ impl Worker {
                 Cmd::Light(l) => light = Some(l),
                 Cmd::SidetoneLevel(v) => level = Some(v),
                 Cmd::Sidetone(on) => self.set(SIDETONE, on as u8, "Sidetone kon niet worden aangepast"),
+                Cmd::Sleep(v) => self.set(SLEEP, v, "Automatisch uitschakelen kon niet worden aangepast"),
                 Cmd::HwEqOff => self.set(EQ_PRESET, EQ_CUSTOM, "EQ in de koptelefoon kon niet worden uitgezet"),
                 Cmd::Quit => return false,
             }
@@ -645,28 +651,15 @@ pub fn print_status() -> i32 {
             println!("Dongle gevonden, maar de koptelefoon antwoordt niet (uit of op Bluetooth).");
             return 1;
         }
-        if p == SLEEP {
-            println!("Automatisch uit (minuten): {v:?}");
-        }
     }
     for m in &d.pending {
         s.apply(m);
     }
     println!("Batterij: {:?} %, opladen: {}", s.battery, s.charging);
     println!("Sidetone: {:?}, niveau {:?} van {SIDETONE_MAX}", s.sidetone, s.sidetone_level);
+    println!("Automatisch uit na: {:?} minuten (0 = nooit)", s.sleep);
     println!("EQ in koptelefoon: {:02X?}, curve {:?}", s.hw_eq, s.hw_curve);
     0
-}
-
-/// `msi-center --headset-sleep 15`: test voor automatisch uitschakelen, met terugleescontrole.
-pub fn test_sleep(minutes: u8) -> i32 {
-    let Found::Open(mut d) = Device::find() else {
-        println!("Koptelefoon niet bereikbaar.");
-        return 1;
-    };
-    let ok = d.set(SLEEP, minutes);
-    println!("{}", if ok { "Gelukt: de koptelefoon geeft de nieuwe waarde terug." } else { "Niet gelukt." });
-    !ok as i32
 }
 
 #[cfg(test)]
@@ -707,6 +700,8 @@ mod tests {
         assert_eq!(xor(&r[..62]), r[62]);
         assert!(request(SIDETONE_LEVEL, Some(&[16])).is_none());
         assert!(request(EQ_PRESET, Some(&[7])).is_none());
+        assert!(request(SLEEP, Some(&[30])).is_some());
+        assert!(request(SLEEP, Some(&[7])).is_none());
         assert!(request(EQ_CURVE, Some(&[0; 10])).is_none());
         assert!(request(BATTERY, Some(&[1])).is_none());
     }

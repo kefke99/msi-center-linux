@@ -20,7 +20,7 @@ melding:   02 0A 60 .. .. .. ..   00 80 80 ID      02 n data... XOR(1..61) 00
 | `0x13` | EQ-stand (07 Game, 08 Music, 09 Movie, FF Custom) | alleen naar Custom |
 | `0x15` | EQ-curve, 10 × int8 | alleen lezen |
 | `0x20` / `0x55` | verbinding / microfoon gedempt | meldingen |
-| `0x2C` | automatisch uit (minuten) | alleen via `--headset-sleep`, om te testen |
+| `0x2C` | automatisch uit (minuten) | lezen en instellen (0, 15, 30); getest op deze koptelefoon |
 
 Na elke instelling leest de app de waarde terug. Andere commando's worden geweigerd (`request` in `src/headset.rs`).
 
