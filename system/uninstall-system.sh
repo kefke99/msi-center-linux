@@ -9,6 +9,7 @@ fi
 systemctl disable msi-center-restore.service 2>/dev/null
 rm -f /etc/systemd/system/msi-center-restore.service
 rm -f /etc/udev/rules.d/99-msi-center.rules
+rm -f /etc/udev/rules.d/70-msi-center-headset.rules
 rm -f /usr/share/polkit-1/actions/org.msicenter.gpumode.policy
 rm -rf /usr/local/lib/msi-center
 rm -rf /var/lib/msi-center

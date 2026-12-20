@@ -3,6 +3,26 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 
+echo "Equalizer voor de koptelefoon verwijderen"
+EQ_DIR="$HOME/.config/pipewire/filter-chain.conf.d"
+BACKUP="$HOME/.config/msi-center/backup"
+if [ -f "$EQ_DIR/msi-center-headset-eq.conf" ]; then
+    rm -f "$EQ_DIR/msi-center-headset-eq.conf"
+    if [ -f "$BACKUP/razer-barracuda-eq.conf" ]; then
+        if ! cp -n "$BACKUP/razer-barracuda-eq.conf" "$EQ_DIR/"; then
+            echo "Je oude EQ kon niet worden teruggezet. Er is verder niets verwijderd."
+            exit 1
+        fi
+        echo "    Je oude EQ (razer-barracuda-eq.conf) is teruggezet"
+    fi
+    if [ -f "$BACKUP/filter-chain-aangezet" ]; then
+        systemctl --user disable --now --quiet filter-chain.service
+    else
+        systemctl --user restart filter-chain.service
+    fi
+    rmdir "$EQ_DIR" "$HOME/.config/pipewire" 2>/dev/null
+fi
+
 echo "App, icoon, menu-item, sneltoets, autostart en instellingen verwijderen"
 rm -f "$HOME/.local/bin/msi-center"
 rm -f "$HOME/.local/share/icons/hicolor/scalable/apps/msi-center.svg"

@@ -16,9 +16,34 @@ Een kleine, snelle app voor je **MSI Stealth 15 A13VF**: prestaties, fans, batte
 | **Prestaties** | Shift mode (Eco / Comfort / Turbo), fan mode, Cooler Boost, GPU-modus |
 | **Batterij** | Laadlimiet (60 / 80 / 100 % of het schuifje), Super Battery |
 | **Systeem** | Webcam aan/uit, Fn- en Windows-toets wisselen, toetsenbordverlichting |
-| **Instellingen** | Profielen (Gamen / Werk / Stil), accentkleur, starten bij inloggen, instellingen terugzetten na opstarten |
+| **Audio** | Razer Barracuda X Chroma: batterij, volume, equalizer, verlichting, sidetone |
+| **Instellingen** | Profielen (Gamen / Werk / Stil, ook met EQ en verlichting), accentkleur, starten bij inloggen, instellingen terugzetten na opstarten |
 
 Ga met je muis over een **?** voor een korte uitleg onderaan het venster.
+
+## De Audio-tab (Razer Barracuda X Chroma)
+
+Werkt via de **USB-dongle** (2.4 GHz). Razer-software, OpenRazer of OpenRGB is niet nodig.
+
+- **Equalizer:** 10 banden van 31 Hz tot 16 kHz (±12 dB), zes vaste presets en je eigen presets. Hij werkt alleen op de koptelefoon, nooit op je speakers, en blijft werken als de app dicht is.
+- **Verlichting:** vaste kleur, ademen, spectrum, golf of uit, met helderheid.
+- **Sidetone:** hoor je eigen stem, met 16 niveaus. De koptelefoon onthoudt dit zelf.
+- **Batterij:** percentage, opladen ja/nee en een melding bij 15 %.
+- **Profielen:** zet je EQ en verlichting goed en klik bij Instellingen op "Bewaar huidige".
+
+**Wat niet kan, en waarom**
+
+| Wat | Waarom niet |
+|---|---|
+| Ademen, spectrum en golf als de app dicht is | De koptelefoon kent deze effecten zelf niet. De app stuurt elke kleur apart. Na het sluiten zie je de vaste kleur. |
+| Verlichting terugzetten en batterijmelding als de app dicht is | Daarvoor zou er altijd iets op de achtergrond moeten draaien. |
+| Instellen via Bluetooth | De bekende commando's werken alleen via de dongle. |
+| Zien of de koptelefoon uit staat of op Bluetooth zit | De dongle meldt in beide gevallen hetzelfde. |
+| Automatisch uitschakelen instellen | Nog niet bevestigd op deze koptelefoon. Het kan wel in de Razer Audio-app op je telefoon. |
+| THX / 7.1-geluid | Dat is Windows-software van Razer. |
+
+De EQ-presets van Razer zelf (Game, Music, Movie) zet de app uit, zodat je geen twee equalizers over elkaar hoort.
+De stand bekijken in de terminal kan ook: `msi-center --headset`.
 
 ## Installeren
 
@@ -57,12 +82,15 @@ sudo pacman -R msi-ec-dkms-git rust
 - `~/.local/share/applications/msi-center.desktop`: het item in het startmenu
 - `~/.local/share/applications/msi-center-cycle-shift.desktop` en een regel in `~/.config/kglobalshortcutsrc`: de sneltoets Meta+Alt+M
 - `~/.local/share/icons/hicolor/scalable/apps/msi-center.svg`: het icoon
-- `~/.config/msi-center/settings`: je accentkleur
+- `~/.config/msi-center/settings`: je accentkleur, verlichting, EQ, eigen presets en profielen
+- `~/.config/msi-center/backup/`: de EQ die je vóór deze app had. `uninstall.sh` zet hem terug
+- `~/.config/pipewire/filter-chain.conf.d/msi-center-headset-eq.conf`: de equalizer. PipeWire laadt hem via de standaardservice `filter-chain`
 - `~/.config/autostart/msi-center.desktop`: alleen als je "Starten met het systeem" aanzet
 
 **Systeem (via `sudo ./system/install-system.sh`):**
 - Groep `msi`, met jouw account als lid
 - `/etc/udev/rules.d/99-msi-center.rules`: geeft groep `msi` schrijfrecht op alleen de msi-ec-instellingen, de laadlimiet en de toetsenbordverlichting, plus leesrecht op het CPU-vermogen
+- `/etc/udev/rules.d/70-msi-center-headset.rules`: laat jou (zonder root) praten met alleen deze koptelefoon
 - `/usr/local/lib/msi-center/msi-center-apply`: het hulpscript voor die rechten en het terugzetten
 - `/etc/systemd/system/msi-center-restore.service`: draait één keer bij het opstarten, zet je laatste keuzes terug en stopt
 - `/var/lib/msi-center/state`: je laatste keuzes (shift mode, laadlimiet enz.)

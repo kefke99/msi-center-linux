@@ -1,0 +1,3 @@
+# MSI Center: de ingelogde gebruiker mag praten met de Razer Barracuda X Chroma (alleen dit USB-ID).
+# Het nummer 70 is nodig: "uaccess" werkt alleen in regels vóór 73-seat-late.rules.
+ACTION!="remove", SUBSYSTEM=="hidraw", KERNEL=="hidraw*", SUBSYSTEMS=="usb", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="0574", TAG+="uaccess"

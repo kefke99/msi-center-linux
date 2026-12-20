@@ -16,8 +16,9 @@ echo "2/6 Hulpscripts plaatsen in /usr/local/lib/msi-center/"
 install -Dm755 "$HERE/msi-center-apply" /usr/local/lib/msi-center/msi-center-apply
 install -Dm755 "$HERE/msi-center-gpumode" /usr/local/lib/msi-center/msi-center-gpumode
 
-echo "3/6 udev-regel en polkit-regel plaatsen"
+echo "3/6 udev-regels en polkit-regel plaatsen"
 install -Dm644 "$HERE/99-msi-center.rules" /etc/udev/rules.d/99-msi-center.rules
+install -Dm644 "$HERE/70-msi-center-headset.rules" /etc/udev/rules.d/70-msi-center-headset.rules
 install -Dm644 "$HERE/org.msicenter.gpumode.policy" /usr/share/polkit-1/actions/org.msicenter.gpumode.policy
 
 echo "4/6 Map voor opgeslagen instellingen: /var/lib/msi-center"
@@ -34,6 +35,12 @@ systemctl enable msi-center-restore.service
 echo "6/6 Rechten nu meteen toepassen"
 udevadm control --reload
 /usr/local/lib/msi-center/msi-center-apply perms
+# Koptelefoon: regel meteen toepassen als de dongle er al in zit.
+for h in /sys/class/hidraw/*; do
+    if grep -qs '^HID_ID=0003:00001532:00000574$' "$h/device/uevent"; then
+        udevadm trigger --action=change --settle "$h"
+    fi
+done
 
 echo
-echo "Klaar. Log uit en weer in (of herstart) zodat je account lid is van groep 'msi'."
+echo "Klaar. Was dit de eerste keer? Log dan uit en weer in, zodat je account lid is van groep 'msi'."
