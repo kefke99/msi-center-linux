@@ -4,6 +4,7 @@ mod config;
 mod eq;
 mod gpu;
 mod headset;
+mod hsctl;
 mod hw;
 mod lang;
 mod lighting;

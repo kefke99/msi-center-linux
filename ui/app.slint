@@ -272,7 +272,34 @@ component Stat inherits Card {
 
 // ---------- Audio-tab (koptelefoon) ----------
 
+// Een headset die HeadsetControl kent. Bij instellingen: -2 = kan niet, -1 = stand onbekend.
+export struct OtherHeadset {
+    name: string,
+    battery: int,
+    charging: bool,
+    chatmix: int,
+    sidetone: int,
+    lights: int,
+    sleep: int,
+    voice: int,
+    rotate: int,
+    presets: int,
+    preset: int,
+}
+
 export global Audio {
+    in property <bool> razer-known;
+    in property <OtherHeadset> hs;
+    in property <bool> hs-missing;
+    in property <[string]> outputs;
+    in property <[string]> output-labels;
+    in property <string> target;
+    in property <string> target-label;
+    // Een andere headset dan de Razer, of gewoon een gekozen uitgang.
+    out property <bool> other: !root.dongle && (root.hs.name != "" || root.target-label != "");
+    out property <bool> razer: root.dongle || (root.razer-known && !root.other);
+    callback hs-set(string, int);
+    callback choose-output(string);
     in property <bool> dongle;
     in property <bool> access;
     in property <bool> link;
@@ -526,16 +553,28 @@ component HeadsetCard inherits Card {
                     source: @image-url("../assets/headset.svg");
                     width: 48px;
                     height: 48px;
-                    colorize: Audio.link ? Theme.accent : Theme.dim;
+                    colorize: Audio.link || (Audio.other && Audio.has-sink) ? Theme.accent : Theme.dim;
                 }
             }
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
                 spacing: 3px;
-                Text { text: "Razer Barracuda X Chroma"; color: Audio.link ? Theme.fg : Theme.dim; font-size: 16px; font-weight: 600; }
                 Text {
-                    text: Audio.link ? Lang.t("Verbonden via 2.4 GHz", "Connected via 2.4 GHz") + (Audio.mic < 0 ? "" : " · " + (Audio.mic == 1 ? Lang.t("Microfoon gedempt", "Microphone muted") : Lang.t("Microfoon aan", "Microphone on")))
+                    text: Audio.razer ? "Razer Barracuda X Chroma"
+                        : Audio.hs.name != "" ? Audio.hs.name
+                        : Audio.target-label != "" ? Audio.target-label
+                        : Lang.t("Geen koptelefoon gekozen", "No headset selected");
+                    color: Audio.link || Audio.other ? Theme.fg : Theme.dim;
+                    font-size: 16px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    text: Audio.other ? (Audio.hs.name != "" ? Lang.t("Herkend door HeadsetControl", "Detected by HeadsetControl")
+                            : Audio.has-sink ? Lang.t("Gekozen uitgang", "Selected output") : Lang.t("Niet aangesloten", "Not connected"))
+                        : !Audio.razer ? Lang.t("Kies hieronder je koptelefoon", "Choose your headset below")
+                        : Audio.link ? Lang.t("Verbonden via 2.4 GHz", "Connected via 2.4 GHz") + (Audio.mic < 0 ? "" : " · " + (Audio.mic == 1 ? Lang.t("Microfoon gedempt", "Microphone muted") : Lang.t("Microfoon aan", "Microphone on")))
                         : Audio.dongle && !Audio.access ? Lang.t("Nog geen toegang: installeer het systeemdeel (zie README)", "No access yet: install the system part (see README)")
                         : Audio.dongle ? Lang.t("Koptelefoon niet verbonden (uit of op Bluetooth)", "Headset not connected (off or on Bluetooth)")
                         : Lang.t("Koptelefoon niet verbonden", "Headset not connected");
@@ -543,6 +582,18 @@ component HeadsetCard inherits Card {
                     font-size: 12px;
                     wrap: word-wrap;
                 }
+            }
+            if Audio.other && Audio.hs.battery >= 0 : VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: Audio.hs.battery + " %";
+                    color: Audio.hs.battery <= 15 && !Audio.hs.charging ? Theme.warn : Theme.fg;
+                    font-size: 20px;
+                    font-weight: 600;
+                    horizontal-alignment: right;
+                }
+                Text { text: Audio.hs.charging ? Lang.t("Laadt op", "Charging") : Lang.t("Batterij", "Battery"); color: Theme.dim; font-size: 11px; horizontal-alignment: right; }
             }
             if Audio.link && Audio.battery >= 0 : VerticalLayout {
                 alignment: center;
@@ -574,6 +625,98 @@ component HeadsetCard inherits Card {
                 }
             }
         }
+    }
+}
+
+// Welke uitgang hoort bij de equalizer en het volume? Niet nodig als de Razer er is.
+component OutputCard inherits Card {
+    VerticalLayout {
+        padding: 16px;
+        spacing: 8px;
+        SectionTitle {
+            text: Lang.t("Welke koptelefoon gebruik je?", "Which headset do you use?");
+            tip: Lang.t("De equalizer en het volume horen bij deze uitgang. Kies je de uitgang van de laptop zelf, dan geldt de EQ ook voor de speakers.", "The equalizer and volume belong to this output. If you pick the laptop's own output, the EQ also applies to its speakers.");
+        }
+        for l[i] in Audio.output-labels : Chip {
+            text: l;
+            selected: Audio.outputs[i] == Audio.target;
+            clicked => { Audio.choose-output(Audio.outputs[i]); }
+        }
+        if Audio.hs-missing : Text {
+            text: Lang.t("Heb je een headset van Logitech, SteelSeries, HyperX of Corsair? Installeer headsetcontrol voor batterij en sidetone (zie README).", "Do you have a Logitech, SteelSeries, HyperX or Corsair headset? Install headsetcontrol for battery and sidetone (see README).");
+            color: Theme.dim;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// Aan/uit voor iets waarvan de headset de stand niet altijd kan vertellen.
+component OnOff inherits Row {
+    in property <int> state;
+    callback picked(int);
+    HorizontalLayout {
+        spacing: 8px;
+        Chip { base: 64px; text: Lang.t("Aan", "On"); selected: root.state == 1; clicked => { root.picked(1); } }
+        Chip { base: 64px; text: Lang.t("Uit", "Off"); selected: root.state == 0; clicked => { root.picked(0); } }
+    }
+}
+
+component OtherPage inherits Card {
+    VerticalLayout {
+        padding: 16px;
+        spacing: 16px;
+        if Audio.hs.name == "" : Text {
+            text: Lang.t("Voor deze koptelefoon werken alleen de equalizer en het volume.", "Only the equalizer and volume work for this headset.");
+            color: Theme.dim;
+            wrap: word-wrap;
+        }
+        if Audio.hs.sidetone > -2 : HorizontalLayout {
+            spacing: 12px;
+            Text { text: "Sidetone"; color: Theme.fg; font-size: 14px; vertical-alignment: center; }
+            Slider {
+                horizontal-stretch: 1;
+                maximum: 128;
+                step: 4;
+                value: max(0, Audio.hs.sidetone);
+                committed(v) => { Audio.hs-set("sidetone", v); }
+            }
+            Text { text: Audio.hs.sidetone < 0 ? "—" : round(Audio.hs.sidetone / 1.28) + " %"; width: 44px; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; }
+        }
+        if Audio.hs.sleep > -2 : VerticalLayout {
+            spacing: 10px;
+            Row { label: Lang.t("Automatisch uitschakelen", "Automatic power-off"); }
+            HorizontalLayout {
+                spacing: 8px;
+                for m in [15, 30, 60, 0] : Chip {
+                    base: 96px;
+                    text: m == 0 ? Lang.t("Nooit", "Never") : m + " min";
+                    selected: Audio.hs.sleep == m;
+                    clicked => { Audio.hs-set("sleep", m); }
+                }
+            }
+        }
+        if Audio.hs.lights > -2 : OnOff { label: Lang.t("Verlichting", "Lighting"); state: Audio.hs.lights; picked(v) => { Audio.hs-set("lights", v); } }
+        if Audio.hs.voice > -2 : OnOff { label: Lang.t("Gesproken meldingen", "Voice prompts"); state: Audio.hs.voice; picked(v) => { Audio.hs-set("voice", v); } }
+        if Audio.hs.rotate > -2 : OnOff { label: Lang.t("Microfoon omhoog = gedempt", "Raise microphone to mute"); state: Audio.hs.rotate; picked(v) => { Audio.hs-set("rotate", v); } }
+        if Audio.hs.presets > 0 : VerticalLayout {
+            spacing: 10px;
+            Row {
+                label: Lang.t("EQ in de headset zelf", "EQ in the headset itself");
+                sub: Lang.t("Werkt samen met de equalizer van de app", "Works on top of the app's equalizer");
+            }
+            GridLayout {
+                spacing: 8px;
+                for i in Audio.hs.presets : Chip {
+                    row: floor(i / 5);
+                    col: mod(i, 5);
+                    text: i + 1;
+                    selected: Audio.hs.preset == i;
+                    clicked => { Audio.hs-set("preset", i); }
+                }
+            }
+        }
+        if Audio.hs.chatmix >= 0 : Row { label: "ChatMix"; Text { text: Audio.hs.chatmix + " / 128"; color: Theme.dim; } }
     }
 }
 
@@ -672,7 +815,7 @@ component EqPage inherits Card {
                 : !Audio.is-default ? Lang.t("Werkt alleen op de koptelefoon, niet op de speakers", "Only works on the headset, not on the speakers")
                 : Audio.eq-preset != "" ? Audio.eq-label : Lang.t("Aangepast", "Custom");
             tip: Lang.t("Zet hem uit en aan om het verschil te horen. Dubbelklik op een schuif voor 0.", "Turn it off and on to hear the difference. Double-click a slider for 0.");
-            if !Audio.eq-installed : Chip { text: Lang.t("Stel in", "Set up"); clicked => { Audio.setup-eq(); } }
+            if !Audio.eq-installed && Audio.has-sink : Chip { text: Lang.t("Stel in", "Set up"); clicked => { Audio.setup-eq(); } }
             if Audio.eq-installed : Toggle {
                 on: Audio.eq-on;
                 toggled(v) => { Audio.set-eq-on(v); }
@@ -834,15 +977,17 @@ component AudioPage inherits Flickable {
         alignment: start;
         spacing: 12px;
         HeadsetCard { }
+        if !Audio.razer || Audio.target-label != "" : OutputCard { }
         HorizontalLayout {
             spacing: 8px;
             Chip { base: 130px; text: "Equalizer"; selected: root.section == 0; clicked => { root.section = 0; } }
-            Chip { base: 130px; text: Lang.t("Verlichting", "Lighting"); selected: root.section == 1; clicked => { root.section = 1; } }
+            if Audio.razer : Chip { base: 130px; text: Lang.t("Verlichting", "Lighting"); selected: root.section == 1; clicked => { root.section = 1; } }
             Chip { base: 130px; text: Lang.t("Overig", "Other"); selected: root.section == 2; clicked => { root.section = 2; } }
         }
-        if root.section == 0 : EqPage { }
-        if root.section == 1 : LightPage { }
-        if root.section == 2 : MorePage { }
+        if root.section == 0 || (root.section == 1 && !Audio.razer) : EqPage { }
+        if root.section == 1 && Audio.razer : LightPage { }
+        if root.section == 2 && Audio.razer : MorePage { }
+        if root.section == 2 && !Audio.razer : OtherPage { }
     }
 }
 

@@ -1,6 +1,6 @@
 //! Equalizer en volume via PipeWire, dat toch al draait.
 //!
-//! De filter-chain in ~/.config/pipewire/filter-chain.conf.d/ hoort alleen bij de Razer-uitgang
+//! De filter-chain in ~/.config/pipewire/filter-chain.conf.d/ hoort alleen bij de gekozen uitgang
 //! (`filter.smart.target`). Wijzigingen gaan live naar PipeWire én in het bestand, zodat de EQ
 //! ook werkt als de app dicht is.
 
@@ -22,7 +22,18 @@ const LOW: (f64, f64) = (44.0, 0.7);
 const HIGH: (f64, f64) = (11300.0, 0.7);
 
 const NODE: &str = "effect_input.msi_center_eq";
-const SINK: &str = "alsa_output.usb-MediaTek_Inc_Razer_Barracuda_X_Chroma_0000000000000000-00.analog-stereo";
+/// Standaard: de Razer. Een andere headset kies je op de Audio-tab (instelling `eq_sink`).
+pub const SINK: &str = "alsa_output.usb-MediaTek_Inc_Razer_Barracuda_X_Chroma_0000000000000000-00.analog-stereo";
+
+/// De uitgang waar de equalizer en de volumeregelaar bij horen.
+pub fn target() -> String {
+    crate::config::get("eq_sink").filter(|s| !s.is_empty()).unwrap_or_else(|| SINK.into())
+}
+
+pub fn set_target(name: &str) -> Result<(), String> {
+    let n: String = name.chars().filter(|c| !c.is_control() && !matches!(c, '"' | '\\')).collect();
+    crate::config::set("eq_sink", &n)
+}
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Preset {
@@ -167,6 +178,7 @@ pub fn installed() -> bool {
 }
 
 fn conf(p: &Preset, on: bool) -> String {
+    let sink = target();
     let (pre, gains) = p.values(on);
     let mut nodes = format!(
         "                    {{ type = builtin name = preamp label = bq_highshelf control = {{ \"Freq\" = 0.0 \"Q\" = 1.0 \"Gain\" = {pre}.0 }} }}\n"
@@ -186,8 +198,8 @@ fn conf(p: &Preset, on: bool) -> String {
         prev = format!("b{i}");
     }
     let head = t(
-        "# Equalizer van MSI Center voor de Razer Barracuda X Chroma.\n# De app schrijft dit bestand zelf; pas de EQ aan op de Audio-tab.",
-        "# MSI Center equalizer for the Razer Barracuda X Chroma.\n# The app writes this file itself; change the EQ on the Audio tab.",
+        "# Equalizer van MSI Center voor je koptelefoon.\n# De app schrijft dit bestand zelf; pas de EQ aan op de Audio-tab.",
+        "# MSI Center equalizer for your headset.\n# The app writes this file itself; change the EQ on the Audio tab.",
     );
     let title = t("Koptelefoon-EQ (MSI Center)", "Headset EQ (MSI Center)");
     format!(
@@ -210,7 +222,7 @@ context.modules = [
                 media.class         = Audio/Sink
                 filter.smart        = true
                 filter.smart.name   = "msi-center-headset-eq"
-                filter.smart.target = {{ node.name = "{SINK}" }}
+                filter.smart.target = {{ node.name = "{sink}" }}
             }}
             playback.props = {{
                 node.name    = "effect_output.msi_center_eq"
@@ -277,33 +289,76 @@ pub fn remove() -> std::io::Result<()> {
 
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct AudioState {
-    /// PipeWire-nummer van de Razer-uitgang, als die er is.
+    /// PipeWire-nummer van de gekozen uitgang, als die er is.
     sink: Option<u32>,
     pub present: bool,
     pub default: bool,
     pub volume: i32,
     /// Het EQ-filter draait.
     pub eq_running: bool,
+    /// Uitgangen waar je uit kunt kiezen: (vaste naam, naam op het scherm).
+    pub outputs: Vec<(String, String)>,
+}
+
+struct Sink<'a> {
+    id: u32,
+    name: &'a str,
+    default: bool,
+    volume: i32,
+}
+
+/// De uitgangen uit `wpctl status` (met `-n` de vaste namen, zonder de leesbare).
+fn sinks(s: &str) -> Vec<Sink<'_>> {
+    s.lines()
+        .skip_while(|l| !l.contains("Sinks:"))
+        .skip(1)
+        .take_while(|l| !l.ends_with(':'))
+        .filter_map(|l| {
+            let (left, vol) = l.split_once("[vol: ")?;
+            let (id, name) = left.split_once(". ")?;
+            Some(Sink {
+                id: id.rsplit([' ', '*']).next()?.parse().ok()?,
+                name: name.trim(),
+                default: id.contains('*'),
+                volume: (vol.split([' ', ']']).next()?.parse::<f32>().ok()? * 100.0).round() as i32,
+            })
+        })
+        .collect()
 }
 
 /// Leest de uitvoer van `wpctl status -n`.
-fn parse_status(s: &str) -> AudioState {
-    let mut st = AudioState::default();
-    for l in s.lines() {
-        if l.contains(NODE) {
-            st.eq_running = true;
-        }
-        let Some((left, right)) = l.split_once(SINK) else { continue };
-        let Some(v) = right.split_once("[vol: ").and_then(|(_, v)| v.split([' ', ']']).next()) else {
-            continue;
-        };
-        let id = left.trim_end().trim_end_matches('.').rsplit([' ', '*']).next();
-        st.sink = id.and_then(|i| i.parse().ok());
-        st.present = st.sink.is_some();
-        st.default = left.contains('*');
-        st.volume = (v.parse::<f32>().unwrap_or(0.0) * 100.0).round() as i32;
+fn parse_status(s: &str, target: &str) -> AudioState {
+    let all = sinks(s);
+    let hit = all.iter().find(|k| k.name == target);
+    AudioState {
+        sink: hit.map(|k| k.id),
+        present: hit.is_some(),
+        default: hit.is_some_and(|k| k.default),
+        volume: hit.map_or(0, |k| k.volume),
+        eq_running: s.contains(NODE),
+        // Beeldschermen (HDMI) zijn geen koptelefoon.
+        outputs: all
+            .iter()
+            .filter(|k| k.name != NODE && !k.name.to_lowercase().contains("hdmi"))
+            .map(|k| (k.name.to_string(), k.id.to_string()))
+            .collect(),
     }
-    st
+}
+
+/// Vervangt de nummers in `outputs` door leesbare namen. `known` onthoudt ze, zodat dit maar zelden hoeft.
+fn name_outputs(st: &mut AudioState, known: &mut Vec<(String, String)>) {
+    if st.outputs.iter().any(|(n, _)| !known.iter().any(|(k, _)| k == n)) {
+        let text = run("wpctl", &["status"]).unwrap_or_default();
+        let labels = sinks(&text);
+        *known = st
+            .outputs
+            .iter()
+            .filter_map(|(n, id)| labels.iter().find(|k| k.id.to_string() == *id).map(|k| (n.clone(), k.name.to_string())))
+            .collect();
+    }
+    for (n, label) in &mut st.outputs {
+        *label = known.iter().find(|(k, _)| k == n).map_or_else(|| n.clone(), |(_, l)| l.clone());
+    }
 }
 
 fn run(program: &str, args: &[&str]) -> Option<String> {
@@ -328,6 +383,7 @@ pub enum Cmd {
 pub fn start(emit: impl Fn(AudioState) + Send + 'static) -> Sender<Cmd> {
     let (tx, rx) = channel::<Cmd>();
     let _ = std::thread::Builder::new().name("audio".into()).stack_size(128 * 1024).spawn(move || {
+        let mut known = Vec::new();
         while let Ok(first) = rx.recv() {
             // Tijdens slepen telt alleen de laatste stand.
             let (mut live, mut default, mut volume, mut refresh) = (None, false, None, false);
@@ -349,7 +405,8 @@ pub fn start(emit: impl Fn(AudioState) + Send + 'static) -> Sender<Cmd> {
                 run("pw-cli", &["set-param", NODE, "Props", &props]);
             }
             if default || volume.is_some() || refresh {
-                let read = || parse_status(&run("wpctl", &["status", "-n"]).unwrap_or_default());
+                let target = target();
+                let read = || parse_status(&run("wpctl", &["status", "-n"]).unwrap_or_default(), &target);
                 let mut st = read();
                 if let Some(id) = st.sink.map(|i| i.to_string()) {
                     if default {
@@ -362,6 +419,7 @@ pub fn start(emit: impl Fn(AudioState) + Send + 'static) -> Sender<Cmd> {
                         st = read();
                     }
                 }
+                name_outputs(&mut st, &mut known);
                 emit(st);
             }
         }
@@ -376,12 +434,15 @@ mod tests {
     #[test]
     fn wpctl_status() {
         let s = " ├─ Sinks:\n │  *   59. alsa_output.usb-MediaTek_Inc_Razer_Barracuda_X_Chroma_0000000000000000-00.analog-stereo [vol: 0.55 MUTED]\n │     131. alsa_output.x [vol: 0.40]\n ├─ Filters:\n │      37. effect_input.msi_center_eq      [Audio/Sink]\n";
-        let want = AudioState { sink: Some(59), present: true, default: true, volume: 55, eq_running: true };
-        assert_eq!(parse_status(s), want);
+        let outputs = vec![(SINK.to_string(), "59".to_string()), ("alsa_output.x".to_string(), "131".to_string())];
+        let want = AudioState { sink: Some(59), present: true, default: true, volume: 55, eq_running: true, outputs };
+        assert_eq!(parse_status(s, SINK), want);
+        let other = parse_status(s, "alsa_output.x");
+        assert_eq!((other.sink, other.default, other.volume), (Some(131), false, 40));
         let s = s.replace("  *  ", "     ");
-        assert_eq!(parse_status(&s), AudioState { default: false, ..want });
+        assert_eq!(parse_status(&s, SINK), AudioState { default: false, ..want });
         // Regel zonder volume (de standaardkeuze onderaan) telt niet als uitgang.
-        assert_eq!(parse_status(&format!("  0. Audio/Sink    {SINK}\n")), AudioState::default());
+        assert_eq!(parse_status(&format!("  0. Audio/Sink    {SINK}\n"), SINK), AudioState::default());
     }
 
     #[test]

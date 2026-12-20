@@ -1,10 +1,11 @@
-//! Verbindt de Audio-tab met de koptelefoon (headset.rs) en PipeWire (eq.rs).
+//! Verbindt de Audio-tab met de Razer (headset.rs), andere headsets (hsctl.rs) en PipeWire (eq.rs).
 
 use crate::eq::{self, Gains, Preset};
 use crate::headset::{self, Event, Status};
+use crate::hsctl::{self, Setting};
 use crate::lighting::{Effect, Light, RAZER_GREEN};
 use crate::lang::t;
-use crate::{config, strings, tf, AppWindow, Audio, Theme};
+use crate::{config, strings, tf, AppWindow, Audio, OtherHeadset, Theme};
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::cell::{Cell, RefCell};
 use std::process::Command;
@@ -42,9 +43,16 @@ pub struct AudioTab {
     lamps: Rc<VecModel<Color>>,
     headset: RefCell<Option<headset::Handle>>,
     audio: Sender<eq::Cmd>,
+    /// Andere headsets; `None` als HeadsetControl er niet is.
+    other: Option<Sender<hsctl::Cmd>>,
+    other_status: RefCell<Option<hsctl::Status>>,
+    /// Wat je zelf hebt gekozen; de meeste headsets kunnen dat niet teruglezen.
+    chosen: RefCell<Vec<(Setting, i32)>>,
+    outputs: RefCell<Vec<(String, String)>>,
     epoch: Instant,
     preview: Timer,
     poll: Timer,
+    other_poll: Timer,
     warned: Cell<bool>,
 }
 
@@ -60,6 +68,10 @@ fn with_tab(f: impl FnOnce(&Rc<AudioTab>) + Send + 'static) {
             f(&t);
         }
     });
+}
+
+fn no_headset() -> OtherHeadset {
+    OtherHeadset { battery: -1, chatmix: -1, sidetone: -2, lights: -2, sleep: -2, voice: -2, rotate: -2, preset: -2, ..Default::default() }
 }
 
 fn color(c: [u8; 3]) -> Color {
@@ -138,6 +150,13 @@ impl AudioTab {
             })
         });
 
+        let other = hsctl::start(|e| {
+            with_tab(move |t| match e {
+                hsctl::Event::Status(s) => t.show_other(s),
+                hsctl::Event::Done(s, v, ok) => t.other_done(s, v, ok),
+            })
+        });
+
         let tab = Rc::new(AudioTab {
             ui: ui.as_weak(),
             toast,
@@ -146,15 +165,24 @@ impl AudioTab {
             state: RefCell::new(State { light, current, on, user }),
             headset: RefCell::new(headset),
             audio,
+            other,
+            other_status: RefCell::new(None),
+            chosen: RefCell::default(),
+            outputs: RefCell::default(),
             epoch,
             preview: Timer::default(),
             poll: Timer::default(),
+            other_poll: Timer::default(),
             warned: Cell::new(false),
         });
         TAB.with(|t| *t.borrow_mut() = Some(tab.clone()));
 
         let a = ui.global::<Audio>();
         a.set_eq_installed(installed);
+        a.set_razer_known(config::get("light").is_some() || (installed && eq::target() == eq::SINK));
+        a.set_hs_missing(tab.other.is_none());
+        a.set_hs(no_headset());
+        tab.show_target();
         a.set_eq_gains(ModelRc::from(tab.gains.clone()));
         a.set_lamps(ModelRc::from(tab.lamps.clone()));
         a.set_eq_presets(strings(&eq::builtins().into_iter().map(|p| p.name).collect::<Vec<_>>()));
@@ -162,6 +190,11 @@ impl AudioTab {
         tab.show_light();
         tab.show_eq();
         tab.show_profiles();
+        if tab.other.is_some() {
+            // Eén keer per minuut is genoeg voor de batterij.
+            let t = tab.clone();
+            tab.other_poll.start(TimerMode::Repeated, Duration::from_secs(60), move || t.refresh_other());
+        }
         tab
     }
 
@@ -205,6 +238,10 @@ impl AudioTab {
         on!(on_set_sidetone, |t, v: bool| t.send(headset::Cmd::Sidetone(v)));
         on!(on_set_sidetone_level, |t, v: i32| t.send(headset::Cmd::SidetoneLevel(v as u8)));
         on!(on_set_sleep, |t, v: i32| t.send(headset::Cmd::Sleep(v as u8)));
+        on!(on_hs_set, |t, key: SharedString, v: i32| if let (Some(s), Some(o)) = (Setting::parse(&key), &t.other) {
+            let _ = o.send(hsctl::Cmd::Set(s, v));
+        });
+        on!(on_choose_output, |t, name: SharedString| t.choose_output(&name));
         on!(on_setup_eq, |t| t.setup_eq());
         on!(on_hw_eq_off, |t| t.send(headset::Cmd::HwEqOff));
         on!(on_make_default, |t| {
@@ -248,6 +285,7 @@ impl AudioTab {
             return;
         }
         let _ = self.audio.send(eq::Cmd::Refresh);
+        self.refresh_other();
         let t = self.clone();
         self.poll.start(TimerMode::Repeated, Duration::from_secs(3), move || {
             if t.ui.upgrade().is_some_and(|u| !u.window().is_minimized()) {
@@ -282,16 +320,20 @@ impl AudioTab {
             _ => "",
         }
         .into());
+        if s.present {
+            self.show_other(None);
+            a.set_razer_known(true);
+        }
         if was_linked != s.link && u.get_page() == PAGE {
             let _ = self.audio.send(eq::Cmd::Refresh);
         }
-        self.warn_battery(&s);
+        self.warn_battery(s.battery, s.charging);
     }
 
     /// Eén melding bij 15 %; pas opnieuw na opladen.
-    fn warn_battery(&self, s: &Status) {
-        let Some(b) = s.battery else { return };
-        if s.charging || b > LOW_BATTERY + 5 {
+    fn warn_battery(&self, battery: Option<u8>, charging: bool) {
+        let Some(b) = battery else { return };
+        if charging || b > LOW_BATTERY + 5 {
             self.warned.set(false);
         } else if b <= LOW_BATTERY && !self.warned.replace(true) {
             let _ = Command::new("notify-send")
@@ -308,6 +350,105 @@ impl AudioTab {
         a.set_is_default(s.default);
         a.set_volume(s.volume);
         a.set_eq_running(s.eq_running);
+        // Alleen bij een verandering, anders wordt de lijst elke keer opnieuw opgebouwd.
+        if *self.outputs.borrow() != s.outputs {
+            let (names, labels): (Vec<String>, Vec<String>) = s.outputs.iter().cloned().unzip();
+            *self.outputs.borrow_mut() = s.outputs;
+            a.set_outputs(strings(&names));
+            a.set_output_labels(strings(&labels));
+            self.show_target();
+        }
+    }
+
+    // ---------- Andere headsets ----------
+
+    fn show_target(&self) {
+        let Some(u) = self.ui.upgrade() else { return };
+        let a = u.global::<Audio>();
+        let target = eq::target();
+        let label = self.outputs.borrow().iter().find(|(n, _)| *n == target).map(|(_, l)| l.clone());
+        a.set_target_label(if target == eq::SINK { String::new() } else { label.unwrap_or_else(|| target.clone()) }.into());
+        a.set_target(target.into());
+    }
+
+    /// De equalizer en het volume horen voortaan bij deze uitgang.
+    fn choose_output(&self, name: &str) {
+        if eq::target() == name {
+            return;
+        }
+        if let Err(e) = eq::set_target(name) {
+            (self.toast)(e);
+            return;
+        }
+        self.show_target();
+        if eq::installed() {
+            self.setup_eq();
+        } else {
+            let _ = self.audio.send(eq::Cmd::Refresh);
+        }
+    }
+
+    /// Niet nodig als de Razer er is: die bedienen we zelf.
+    fn refresh_other(&self) {
+        let razer = self.ui.upgrade().is_some_and(|u| u.global::<Audio>().get_dongle());
+        if let (false, Some(o)) = (razer, &self.other) {
+            let _ = o.send(hsctl::Cmd::Refresh);
+        }
+    }
+
+    fn show_other(&self, s: Option<hsctl::Status>) {
+        let Some(u) = self.ui.upgrade() else { return };
+        let a = u.global::<Audio>();
+        let s = s.filter(|_| !a.get_dongle());
+        if s.as_ref().map(|s| &s.name) != self.other_status.borrow().as_ref().map(|s| &s.name) {
+            self.chosen.borrow_mut().clear();
+        }
+        a.set_hs(s.as_ref().map_or_else(no_headset, |s| {
+            // -2 = kan niet, -1 = kan wel maar stand onbekend
+            let pick = |k: Setting, read: Option<i32>| {
+                if !s.can(k) {
+                    return -2;
+                }
+                let own = self.chosen.borrow().iter().find(|(c, _)| *c == k).map(|(_, v)| *v);
+                read.or(own).unwrap_or(-1)
+            };
+            OtherHeadset {
+                name: s.name.as_str().into(),
+                battery: s.battery.map_or(-1, i32::from),
+                charging: s.charging,
+                chatmix: s.chatmix.unwrap_or(-1),
+                sidetone: pick(Setting::Sidetone, s.sidetone),
+                lights: pick(Setting::Lights, None),
+                sleep: pick(Setting::Sleep, None),
+                voice: pick(Setting::Voice, None),
+                rotate: pick(Setting::Rotate, None),
+                presets: if s.can(Setting::Preset) { s.presets } else { 0 },
+                preset: pick(Setting::Preset, s.preset),
+            }
+        }));
+        if let Some(s) = &s {
+            self.warn_battery(s.battery, s.charging);
+        }
+        *self.other_status.borrow_mut() = s;
+    }
+
+    fn other_done(&self, k: Setting, v: i32, ok: bool) {
+        if ok {
+            let mut c = self.chosen.borrow_mut();
+            c.retain(|(x, _)| *x != k);
+            c.push((k, v));
+        } else {
+            (self.toast)(t("De headset heeft dit niet aangenomen. Staat hij aan?", "The headset did not accept this. Is it turned on?").into());
+        }
+        let mut s = self.other_status.borrow().clone();
+        if let Some(s) = s.as_mut().filter(|_| ok) {
+            match k {
+                Setting::Sidetone => s.sidetone = s.sidetone.map(|_| v),
+                Setting::Preset => s.preset = s.preset.map(|_| v),
+                _ => {}
+            }
+        }
+        self.show_other(s);
     }
 
     fn show_light(self: &Rc<Self>) {
@@ -394,7 +535,7 @@ impl AudioTab {
         }
     }
 
-    /// Knop "Stel in": schrijft het EQ-bestand en zet het PipeWire-filter aan.
+    /// Knop "Stel in", of na een andere uitgang: schrijft het EQ-bestand en zet het PipeWire-filter aan.
     fn setup_eq(&self) {
         let (current, on) = {
             let s = self.state.borrow();
