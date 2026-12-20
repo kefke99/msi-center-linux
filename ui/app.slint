@@ -1012,6 +1012,8 @@ export global Tune {
     in property <bool> problem;
     in property <[TuneRow]> rows;
     in-out property <bool> memory;
+    callback memory-changed(bool);
+    callback opened();
     callback start();
     callback stop();
     callback reset();
@@ -1081,7 +1083,7 @@ component TunePage inherits VerticalLayout {
                 Row {
                     label: Lang.t("Ook het videogeheugen testen", "Also test the video memory");
                     sub: Lang.t("Extra snelheid, maar iets meer kans op een vastloper tijdens het zoeken", "Extra speed, but a slightly higher chance of a freeze while searching");
-                    Toggle { on: Tune.memory; toggled(v) => { Tune.memory = v; } }
+                    Toggle { on: Tune.memory; toggled(v) => { Tune.memory = v; Tune.memory-changed(v); } }
                 }
                 BigButton {
                     text: Lang.t("Auto Tune starten", "Start Auto Tune");
@@ -1174,7 +1176,7 @@ export component AppWindow inherits Window {
 
     in-out property <int> page: 0;
     in-out property <int> audio-section: 0;
-    changed page => { Audio.page-changed(); }
+    changed page => { Audio.page-changed(); if page == 6 { Tune.opened(); } }
     in property <string> toast;
     in property <bool> system-installed;
 

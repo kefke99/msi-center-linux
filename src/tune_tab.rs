@@ -1,7 +1,7 @@
 //! Verbindt de Auto Tune-tab met het hulpprogramma (map autotune), dat via pkexec als root draait.
 
 use crate::lang::{self, t};
-use crate::{hw, tf, AppWindow, Tune, TuneRow};
+use crate::{config, hw, tf, AppWindow, Tune, TuneRow};
 use msi_autotune::session::{self, Msg, Session, State};
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::cell::RefCell;
@@ -81,6 +81,20 @@ fn show(ui: &AppWindow, m: Msg) {
 pub fn setup(ui: &AppWindow) {
     refresh(ui);
     let g = ui.global::<Tune>();
+    g.set_memory(config::get("tune_memory").as_deref() == Some("1"));
+    let w = ui.as_weak();
+    g.on_memory_changed(move |on| {
+        if let (Some(ui), Err(e)) = (w.upgrade(), config::set("tune_memory", if on { "1" } else { "0" })) {
+            message(&ui, &e, true);
+        }
+    });
+    // Het systeemdeel kan geïnstalleerd zijn terwijl de app al open stond.
+    let w = ui.as_weak();
+    g.on_opened(move || {
+        if let Some(ui) = w.upgrade().filter(|ui| !ui.global::<Tune>().get_installed()) {
+            refresh(&ui);
+        }
+    });
     // Valt de app weg, dan sluit de verbinding en zet het hulpprogramma alles terug.
     let session: Rc<RefCell<Option<Session>>> = Rc::default();
 
