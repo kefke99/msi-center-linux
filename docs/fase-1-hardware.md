@@ -33,7 +33,7 @@
 | GPU-gegevens | ja, alleen als de GPU wakker is | NVML |
 | GPU-modus | Intel / Hybride via envycontrol; alleen-NVIDIA via MUX in BIOS | `envycontrol` + pkexec |
 
-## Keuzes van Kevin
+## Keuzes
 
 - GPU-modus, CPU-vermogen en Fan mode "Advanced": tonen (met uitleg).
 - Techniek: Rust + Slint.

@@ -1,25 +1,73 @@
-# MSI Center voor CachyOS
+# MSI Center voor Linux
 
-Een kleine, snelle app voor je **MSI Stealth 15 A13VF**: prestaties, fans, batterij en sensoren in één rustig venster.
+[English](README.en.md)
 
-- Start in ongeveer 0,2 seconde en gebruikt ongeveer 22 MB geheugen (26 MB als de NVIDIA-kaart wakker is).
-- Draait niet op de achtergrond. Sluit je het venster, dan is de app echt weg.
-- Meet alleen als het venster open en zichtbaar is.
-- Maakt de NVIDIA-kaart nooit wakker: slaapt de GPU, dan staat er "Slaapt".
-- Alle instellingen gaan via de officiële `msi-ec`-driver. De app schrijft nooit zelf naar de EC-chip.
+Een kleine, snelle app voor MSI-laptops op Linux: prestaties, fans, batterij, sensoren en een Razer-koptelefoon in één rustig venster.
 
-## Wat kan de app?
+<p align="center"><img src="docs/screenshots/overzicht.png" width="420" alt="Het Overzicht met CPU, GPU, geheugen, fans en batterij"></p>
 
-| Scherm | Wat je ziet / doet |
+- **Licht:** start in ongeveer 0,2 seconde en gebruikt ongeveer 22 MB geheugen (26 MB als de NVIDIA-kaart wakker is).
+- **Niets op de achtergrond:** sluit je het venster, dan is de app echt weg.
+- **Zuinig:** meet alleen als het venster open en zichtbaar is, en maakt de NVIDIA-kaart nooit wakker.
+- **Voorzichtig:** alle laptopinstellingen gaan via de `msi-ec`-driver en de kernel. De app schrijft nooit zelf naar de EC-chip.
+
+> Dit is een hobbyproject. Het is niet gemaakt of goedgekeurd door MSI of Razer. Gebruik is op eigen risico.
+
+## Werkt het op mijn laptop?
+
+| | |
 |---|---|
-| **Overzicht** | CPU (gebruik per kern, kloksnelheid, temperatuur, vermogen), GPU, geheugen, fans, batterij, schijven en netwerk, met grafiekjes van de laatste minuut |
-| **Prestaties** | Shift mode (Eco / Comfort / Turbo), fan mode, Cooler Boost, GPU-modus |
-| **Batterij** | Laadlimiet (60 / 80 / 100 % of het schuifje), Super Battery |
-| **Systeem** | Webcam aan/uit, Fn- en Windows-toets wisselen, toetsenbordverlichting |
-| **Audio** | Razer Barracuda X Chroma: batterij, volume, equalizer, verlichting, sidetone, automatisch uit |
-| **Instellingen** | Profielen (Gamen / Werk / Stil, ook met EQ en verlichting), accentkleur, starten bij inloggen, instellingen terugzetten na opstarten |
+| **Getest op** | Alleen een MSI Stealth 15 A13VF met CachyOS, KDE Plasma en Wayland |
+| **Andere MSI-laptops** | Kan werken als [msi-ec](https://github.com/BeardOverflow/msi-ec) je model ondersteunt, maar is niet getest. Wat je laptop niet kan, verbergt de app |
+| **Andere Linux-versies** | Niet getest. De uitleg hieronder is voor Arch en CachyOS |
+| **Koptelefoon** | Alleen de Razer Barracuda X Chroma met de USB-dongle (`1532:0574`). Zonder koptelefoon werkt de rest gewoon |
+| **Taal** | De app zelf is in het Nederlands |
 
-Ga met je muis over een **?** voor een korte uitleg onderaan het venster.
+## De tabs
+
+Ga in de app met je muis over een **?** voor een korte uitleg onderaan het venster.
+
+### Overzicht
+De foto hierboven. Je ziet de CPU (gebruik per kern, kloksnelheid, temperatuur, vermogen), GPU, geheugen, fans, batterij, schijven en netwerk, met grafiekjes van de laatste minuut. Slaapt de NVIDIA-kaart, dan staat er "Slaapt".
+
+### Prestaties
+<img src="docs/screenshots/prestaties.png" width="360" alt="De tab Prestaties">
+
+- **Shift mode:** Eco is zuinig en stil, Comfort is gebalanceerd, Turbo geeft alle kracht.
+- **Fan mode:** Auto, Silent (stiller maar warmer) of Advanced (de curve die in de laptop zelf staat).
+- **Cooler Boost:** alle fans op maximum. Dat is luid.
+- **GPU-modus:** laat zien via welke videokaart je scherm loopt. Wisselen kan ook, zie [GPU-modus](#gpu-modus).
+
+### Batterij
+<img src="docs/screenshots/batterij.png" width="360" alt="De tab Batterij">
+
+- **Gezondheid:** hoeveel er nog in je batterij past vergeleken met nieuw.
+- **Laadlimiet:** stop met laden bij 60, 80 of 100 %, of kies zelf met het schuifje. Een lagere limiet is beter voor een laptop die vaak aan de lader hangt.
+- **Super Battery:** langer op de batterij, met minder prestaties.
+
+### Systeem
+<img src="docs/screenshots/systeem.png" width="360" alt="De tab Systeem">
+
+- **Webcam:** staat hij uit, dan ziet geen enkele app hem meer.
+- **Fn- en Windows-toets wisselen.**
+- **Toetsenbordverlichting:** helderheid in stappen.
+
+### Audio
+Voor de Razer Barracuda X Chroma. Bovenaan staan altijd de verbinding, de batterij en het volume.
+
+| Equalizer | Verlichting | Overig |
+|---|---|---|
+| <img src="docs/screenshots/audio-equalizer.png" width="260" alt="Equalizer met 10 banden"> | <img src="docs/screenshots/audio-verlichting.png" width="260" alt="Kleuren en effecten"> | <img src="docs/screenshots/audio-overig.png" width="260" alt="Sidetone en automatisch uitschakelen"> |
+
+Meer uitleg staat bij [De Audio-tab](#de-audio-tab-razer-barracuda-x-chroma).
+
+### Instellingen
+<img src="docs/screenshots/instellingen.png" width="360" alt="De tab Instellingen">
+
+- **Profielen:** Gamen, Werk en Stil zetten met één klik meerdere dingen tegelijk goed. Je kunt er ook een equalizer en kleur voor je koptelefoon aan koppelen.
+- **Accentkleur** van de app.
+- **Starten met het systeem:** opent het venster na het inloggen.
+- **Instellingen terugzetten bij opstarten:** zet je laatste keuzes terug na een herstart.
 
 ## De Audio-tab (Razer Barracuda X Chroma)
 
@@ -47,21 +95,38 @@ De stand bekijken in de terminal kan ook: `msi-center --headset`.
 
 ## Installeren
 
-Eenmalig nodig (heb je al gedaan): de driver `msi-ec-dkms-git` en Rust (`sudo pacman -S --needed rust`).
+De uitleg is voor Arch en CachyOS.
 
-1. Bouw en installeer de app:
+1. Installeer Rust en git:
+   ```bash
+   sudo pacman -S --needed rust git
+   ```
+2. Installeer de driver uit de AUR. Je hebt daarvoor ook de headers van je kernel nodig (bijvoorbeeld `linux-cachyos-headers`). Herstart daarna.
+   ```bash
+   paru -S msi-ec-dkms-git
+   ```
+3. Haal de code op:
+   ```bash
+   git clone https://github.com/GEBRUIKERSNAAM/msi-center-linux.git
+   ```
+   ```bash
+   cd msi-center-linux
+   ```
+4. Bouw en installeer de app (zonder `sudo`). Heb je de koptelefoon, steek dan eerst de dongle erin: alleen dan wordt de equalizer klaargezet.
    ```bash
    ./install.sh
    ```
-2. Installeer het systeemdeel. Dit geeft de app rechten en zet de opstart-service klaar:
+5. Installeer het systeemdeel. Dit geeft de app rechten en zet de opstart-service klaar:
    ```bash
    sudo ./system/install-system.sh
    ```
-3. **Log uit en weer in.** Daarna staat **MSI Center** in het startmenu.
+6. **Log uit en weer in.** Daarna staat **MSI Center** in het startmenu.
+
+Wat er precies op je systeem komt, staat [hieronder](#wat-wordt-er-op-je-systeem-gezet).
 
 ## Updaten
 
-Na een wijziging in de code start je gewoon opnieuw `./install.sh`.
+Haal de nieuwe code op met `git pull` en start opnieuw `./install.sh`. Het script zegt het als je ook het systeemdeel opnieuw moet installeren.
 
 ## Verwijderen
 
@@ -70,7 +135,7 @@ Na een wijziging in de code start je gewoon opnieuw `./install.sh`.
 ```
 
 Dit haalt alles weg wat in de lijst hieronder staat en vraagt om je wachtwoord voor het systeemdeel.
-De driver en Rust blijven staan. Wil je die ook weg:
+De driver en Rust blijven staan. Gebruik je ze nergens anders voor en wil je ze ook weg:
 ```bash
 sudo pacman -R msi-ec-dkms-git rust
 ```
@@ -84,7 +149,7 @@ sudo pacman -R msi-ec-dkms-git rust
 - `~/.local/share/icons/hicolor/scalable/apps/msi-center.svg`: het icoon
 - `~/.config/msi-center/settings`: je accentkleur, verlichting, EQ, eigen presets en profielen
 - `~/.config/msi-center/backup/`: de EQ die je vóór deze app had. `uninstall.sh` zet hem terug
-- `~/.config/pipewire/filter-chain.conf.d/msi-center-headset-eq.conf`: de equalizer. PipeWire laadt hem via de standaardservice `filter-chain`
+- `~/.config/pipewire/filter-chain.conf.d/msi-center-headset-eq.conf`: de equalizer, alleen als je de koptelefoon hebt. PipeWire laadt hem via de standaardservice `filter-chain`
 - `~/.config/autostart/msi-center.desktop`: alleen als je "Starten met het systeem" aanzet
 
 **Systeem (via `sudo ./system/install-system.sh`):**
@@ -122,3 +187,16 @@ Uit de terminal werkt het ook: `msi-center --cycle-shift` of `msi-center --shift
 - NVML (`libnvidia-ml`) wordt alleen geladen als de GPU al wakker is, en na elke meting weer losgelaten. Dat scheelt ruim 20 MB. Na een paar seconden 0 % gebruik laat de app hem 20 seconden met rust, zodat hij kan inslapen.
 - Code: `src/` (Rust), `ui/app.slint` (interface), `system/` (rechten en opstart-service).
 - Opstarttijd meten: `MSI_CENTER_BENCH=1 msi-center`
+- Onderzoek: [de laptop](docs/fase-1-hardware.md) en [de koptelefoon](docs/koptelefoon.md).
+
+## Met dank aan
+
+- [msi-ec](https://github.com/BeardOverflow/msi-ec), de driver waar de laptopfuncties op draaien
+- [OpenRazer #2704](https://github.com/openrazer/openrazer/issues/2704), [batterywatch](https://github.com/itayavra/batterywatch), [razer-headset-linux](https://github.com/Godera3/razer-headset-linux), [Periphera](https://github.com/AUSSIEbattler96-AI/Periphera) en OpenRGB, voor het uitzoeken van de koptelefoon
+- Gebouwd met hulp van [Claude Code](https://claude.com/claude-code)
+
+<a href="https://slint.dev"><img src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png" width="140" alt="Made with Slint"></a>
+
+## Licentie
+
+[MIT](LICENSE). MSI, Razer en NVIDIA zijn merken van hun eigenaars.

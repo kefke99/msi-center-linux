@@ -33,7 +33,7 @@ Bronnen: OpenRazer #2704 (opname van Synapse), [batterywatch](https://github.com
 Zes zones. `36 00` = de app bepaalt de kleuren, `36 01` = de koptelefoon zelf, `34` = zes kleuren in één keer.
 Losse rapporten per zone (`35`) negeert dit apparaat. OpenRGB gebruikt dezelfde rapporten.
 
-## Keuzes van Kevin
+## Keuzes
 
 - EQ via PipeWire in plaats van in de koptelefoon: ±12 dB is daar zeker haalbaar.
 - De EQ van 19 december is omgerekend naar de preset "Mijn EQ" (gemiddeld 0,5 dB verschil).

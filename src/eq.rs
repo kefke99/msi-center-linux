@@ -44,7 +44,7 @@ pub fn builtins() -> Vec<Preset> {
     .collect()
 }
 
-/// De EQ die Kevin al had (razer-barracuda-eq.conf), omgerekend naar 10 banden
+/// De eerdere EQ van de maker (razer-barracuda-eq.conf), omgerekend naar 10 banden
 /// (gemiddeld 0,5 dB verschil).
 pub fn mijn_eq() -> Preset {
     Preset { name: "Mijn EQ".into(), gains: [11, 8, 3, -2, 0, 0, 0, 2, 0, 0], preamp: Some(-3) }
