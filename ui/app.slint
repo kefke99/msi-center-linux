@@ -264,6 +264,557 @@ component Stat inherits Card {
     }
 }
 
+// ---------- Audio-tab (koptelefoon) ----------
+
+export global Audio {
+    in property <bool> dongle;
+    in property <bool> access;
+    in property <bool> link;
+    in property <int> battery: -1;
+    in property <bool> charging;
+    in property <string> mic;
+    in property <bool> has-sidetone;
+    in property <bool> sidetone;
+    in property <int> sidetone-level;
+    in property <string> hw-eq;
+
+    in property <bool> has-sink;
+    in property <bool> is-default;
+    in property <int> volume;
+
+    in property <string> effect: "device";
+    in property <color> light-color;
+    in property <int> brightness: 100;
+    in property <[color]> lamps;
+
+    in property <bool> eq-installed;
+    in property <bool> eq-running: true;
+    in property <bool> eq-on;
+    in property <[int]> eq-gains;
+    in property <string> eq-preset;
+    in property <[string]> eq-presets;
+    in property <[string]> eq-user;
+    in-out property <int> eq-rev;
+    in property <[string]> profiles;
+
+    callback page-changed();
+    callback set-effect(string);
+    callback set-color(color, bool);
+    callback set-brightness(int);
+    callback accent-color();
+    callback set-gain(int, int, bool);
+    callback set-eq-on(bool);
+    callback choose-preset(string);
+    callback save-preset(string);
+    callback rename-preset(string, string);
+    callback delete-preset(string);
+    callback set-sidetone(bool);
+    callback set-sidetone-level(int);
+    callback hw-eq-off();
+    callback make-default();
+    callback set-volume(int);
+    callback store-profile(int);
+    callback clear-profile(int);
+    pure callback eq-path(float, float, float, bool, int) -> string;
+}
+
+// Kleine knop met tekst.
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <length> base: 0px;
+    in property <bool> selected;
+    callback clicked;
+    height: 32px;
+    min-width: label.preferred-width + 20px;
+    preferred-width: max(self.min-width, root.base);
+    horizontal-stretch: 1;
+    border-radius: 10px;
+    background: selected ? Theme.accent.transparentize(0.82) : ta.has-hover ? Theme.panel-hi : Theme.bg;
+    border-width: 1px;
+    border-color: selected ? Theme.accent : Theme.line;
+    animate background, border-color { duration: 140ms; }
+    label := Text {
+        text: root.text;
+        font-size: 12px;
+        color: root.selected ? Theme.fg : Theme.fg.transparentize(0.1);
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        width: parent.width - 8px;
+        x: 4px;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Balk om een tint of verzadiging te kiezen (0..1).
+component ColorBar inherits Rectangle {
+    in property <brush> fill;
+    in property <float> value;
+    callback picked(float, bool);
+    property <float> drag;
+    property <float> live: ta.pressed ? drag : value;
+    height: 22px;
+    pure function at(px: length) -> float { return clamp(px / root.width, 0, 1); }
+    Rectangle {
+        y: 5px;
+        height: 12px;
+        border-radius: 6px;
+        background: root.fill;
+    }
+    Rectangle {
+        width: 18px;
+        height: 18px;
+        y: 2px;
+        x: (root.width - 18px) * root.live;
+        border-radius: 9px;
+        border-width: 3px;
+        border-color: white;
+        background: transparent;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down) {
+                root.drag = root.at(self.mouse-x);
+                root.picked(root.drag, false);
+            } else if (ev.kind == PointerEventKind.up) {
+                root.picked(root.at(self.mouse-x), true);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.drag = root.at(self.mouse-x);
+                root.picked(root.drag, false);
+            }
+        }
+    }
+}
+
+// Oorschelp met zes lichtzones rondom.
+component EarCup inherits Rectangle {
+    in property <bool> mirrored;
+    width: 66px;
+    height: 88px;
+    Rectangle {
+        x: 17px;
+        y: 17px;
+        width: parent.width - 34px;
+        height: parent.height - 34px;
+        border-radius: self.width / 2;
+        background: Theme.bg;
+        border-width: 1px;
+        border-color: Theme.line;
+    }
+    for cmd[i] in [
+        "M8 50 V30",
+        "M8 26.5 A22 22 0 0 1 28.5 6",
+        "M31.5 6 A22 22 0 0 1 52 26.5",
+        "M52 30 V50",
+        "M52 53.5 A22 22 0 0 1 31.5 74",
+        "M28.5 74 A22 22 0 0 1 8 53.5",
+    ] : Path {
+        viewbox-width: 60;
+        viewbox-height: 80;
+        width: 100%;
+        height: 100%;
+        commands: cmd;
+        stroke-width: 5px;
+        stroke: Audio.effect == "device" || Audio.effect == "off" ? Theme.line
+            : Audio.lamps[root.mirrored ? mod(9 - i, 6) : i];
+    }
+}
+
+// Verticale schuif voor één EQ-band.
+component Band inherits Rectangle {
+    in property <int> value;
+    in property <bool> active;
+    callback moved-to(int, bool);
+    property <length> knob: 16px;
+    pure function at(py: length) -> int {
+        return clamp(round(12 - (py - knob / 2) / (root.height - knob) * 24), -12, 12);
+    }
+    Rectangle {
+        width: root.knob;
+        height: root.knob;
+        border-radius: root.knob / 2;
+        background: root.active ? white : Theme.dim;
+        y: (12 - root.value) / 24 * (root.height - root.knob);
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down) {
+                root.moved-to(root.at(self.mouse-y), false);
+            } else if (ev.kind == PointerEventKind.up) {
+                root.moved-to(root.at(self.mouse-y), true);
+            }
+        }
+        moved => {
+            if (self.pressed) { root.moved-to(root.at(self.mouse-y), false); }
+        }
+        double-clicked => { root.moved-to(0, true); }
+    }
+}
+
+component NameField inherits HorizontalLayout {
+    in property <string> initial;
+    callback accepted(string);
+    callback cancelled;
+    spacing: 8px;
+    init => {
+        input.text = root.initial;
+        input.focus();
+    }
+    Rectangle {
+        horizontal-stretch: 3;
+        height: 32px;
+        border-radius: 10px;
+        background: Theme.bg;
+        border-width: 1px;
+        border-color: Theme.accent;
+        clip: true;
+        if input.text == "" : Text {
+            x: 10px;
+            text: "Naam van de preset";
+            color: Theme.dim;
+            font-size: 13px;
+        }
+        input := TextInput {
+            x: 10px;
+            width: parent.width - 20px;
+            height: 100%;
+            vertical-alignment: center;
+            single-line: true;
+            color: Theme.fg;
+            font-size: 13px;
+            accepted => { root.accepted(self.text); }
+            key-pressed(e) => {
+                if (e.text == Key.Escape) { root.cancelled(); return accept; }
+                return reject;
+            }
+        }
+    }
+    Chip { text: "Opslaan"; selected: true; clicked => { root.accepted(input.text); } }
+    Chip { text: "Annuleer"; clicked => { root.cancelled(); } }
+}
+
+component HeadsetCard inherits Card {
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 14px;
+            VerticalLayout {
+                alignment: center;
+                Image {
+                    source: @image-url("../assets/headset.svg");
+                    width: 48px;
+                    height: 48px;
+                    colorize: Audio.link ? Theme.accent : Theme.dim;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 3px;
+                Text { text: "Razer Barracuda X Chroma"; color: Audio.link ? Theme.fg : Theme.dim; font-size: 16px; font-weight: 600; }
+                Text {
+                    text: Audio.link ? "Verbonden via 2.4 GHz" + (Audio.mic != "" ? " · " + Audio.mic : "")
+                        : Audio.dongle && !Audio.access ? "Nog geen toegang: installeer het systeemdeel (zie README)"
+                        : Audio.dongle ? "Koptelefoon niet verbonden (uit of op Bluetooth)"
+                        : "Koptelefoon niet verbonden";
+                    color: Theme.dim;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+            }
+            if Audio.link && Audio.battery >= 0 : VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: Audio.battery + " %";
+                    color: Audio.battery <= 15 && !Audio.charging ? Theme.warn : Theme.fg;
+                    font-size: 20px;
+                    font-weight: 600;
+                    horizontal-alignment: right;
+                }
+                Text { text: Audio.charging ? "Laadt op" : "Batterij"; color: Theme.dim; font-size: 11px; horizontal-alignment: right; }
+            }
+        }
+        if Audio.has-sink : HorizontalLayout {
+            spacing: 12px;
+            Text { text: "Volume"; color: Theme.dim; font-size: 12px; vertical-alignment: center; }
+            Slider {
+                horizontal-stretch: 1;
+                value: Audio.volume;
+                committed(v) => { Audio.set-volume(v); }
+            }
+            Text { text: Audio.volume + " %"; width: 40px; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; }
+            if !Audio.is-default : VerticalLayout {
+                alignment: center;
+                Chip {
+                    text: "Als standaard instellen";
+                    clicked => { Audio.make-default(); }
+                }
+            }
+        }
+    }
+}
+
+component LightPage inherits Card {
+    property <{hue: float, saturation: float, value: float, alpha: float}> tone: Audio.light-color.to-hsv();
+    property <bool> has-color: Audio.effect == "static" || Audio.effect == "breathe";
+    VerticalLayout {
+        padding: 16px;
+        spacing: 14px;
+        HorizontalLayout {
+            alignment: center;
+            spacing: 36px;
+            EarCup { }
+            EarCup { mirrored: true; }
+        }
+        GridLayout {
+            spacing: 8px;
+            Chip { row: 0; col: 0; base: 130px; text: "Vaste kleur"; selected: Audio.effect == "static"; clicked => { Audio.set-effect("static"); } }
+            Chip { row: 0; col: 1; base: 130px; text: "Ademen"; selected: Audio.effect == "breathe"; clicked => { Audio.set-effect("breathe"); } }
+            Chip { row: 0; col: 2; base: 130px; text: "Spectrum"; selected: Audio.effect == "spectrum"; clicked => { Audio.set-effect("spectrum"); } }
+            Chip { row: 1; col: 0; base: 130px; text: "Golf"; selected: Audio.effect == "wheel"; clicked => { Audio.set-effect("wheel"); } }
+            Chip { row: 1; col: 1; base: 130px; text: "Uit"; selected: Audio.effect == "off"; clicked => { Audio.set-effect("off"); } }
+            Chip { row: 1; col: 2; base: 130px; text: "Koptelefoon zelf"; selected: Audio.effect == "device"; clicked => { Audio.set-effect("device"); } }
+        }
+        if root.has-color : VerticalLayout {
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 8px;
+                for c in [#44D62C, #FF0000, #FF6A00, #FFD500, #00E5FF, #0050FF, #A020FF, #FFFFFF] : VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 26px;
+                        height: 26px;
+                        border-radius: 13px;
+                        background: c;
+                        border-width: Audio.light-color == c ? 3px : 0px;
+                        border-color: Theme.dim;
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { Audio.set-color(c, true); }
+                        }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Chip {
+                    horizontal-stretch: 0;
+                    text: "Zelfde als de app";
+                    clicked => { Audio.accent-color(); }
+                }
+            }
+            SectionTitle { text: "Eigen kleur: tint en verzadiging"; }
+            ColorBar {
+                fill: @linear-gradient(90deg, #f00 0%, #ff0 16.6%, #0f0 33.3%, #0ff 50%, #00f 66.6%, #f0f 83.3%, #f00 100%);
+                value: root.tone.hue / 360;
+                picked(v, save) => { Audio.set-color(hsv(min(v * 360, 359), max(root.tone.saturation, 0.03), 1), save); }
+            }
+            ColorBar {
+                fill: @linear-gradient(90deg, white 0%, hsv(root.tone.hue, 1, 1) 100%);
+                value: root.tone.saturation;
+                picked(v, save) => { Audio.set-color(hsv(root.tone.hue, max(v, 0.03), 1), save); }
+            }
+        }
+        if Audio.effect != "device" && Audio.effect != "off" : HorizontalLayout {
+            spacing: 12px;
+            Text { text: "Helderheid"; color: Theme.dim; font-size: 12px; vertical-alignment: center; }
+            Slider {
+                horizontal-stretch: 1;
+                minimum: 5;
+                step: 5;
+                value: Audio.brightness;
+                committed(v) => { Audio.set-brightness(v); }
+            }
+            Text { text: Audio.brightness + " %"; width: 40px; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; }
+        }
+        Text {
+            text: Audio.effect == "device" ? "De koptelefoon regelt zijn verlichting zelf."
+                : Audio.effect == "off" || Audio.effect == "static" ? "Blijft staan als je de app sluit."
+                : "Beweegt zolang de app open is. Daarna zie je de vaste kleur.";
+            color: Theme.dim;
+            font-size: 11px;
+        }
+    }
+}
+
+component EqPage inherits Card {
+    // "" = niet bezig, "+" = nieuwe preset, anders de naam die je wijzigt
+    property <string> naming;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        Row {
+            label: "Equalizer";
+            sub: !Audio.eq-installed ? "Nog niet geïnstalleerd: start ./install.sh"
+                : !Audio.eq-running ? "Het PipeWire-filter draait niet"
+                : !Audio.has-sink ? "Gaat vanzelf aan zodra de koptelefoon er is"
+                : !Audio.is-default ? "Werkt alleen op de koptelefoon, niet op de speakers"
+                : Audio.eq-preset != "" ? Audio.eq-preset : "Aangepast";
+            tip: "Zet hem uit en aan om het verschil te horen. Dubbelklik op een schuif voor 0.";
+            Toggle {
+                on: Audio.eq-on;
+                toggled(v) => { Audio.set-eq-on(v); }
+            }
+        }
+        if Audio.hw-eq != "" && Audio.eq-installed : Row {
+            label: "In de koptelefoon staat ook een EQ aan";
+            sub: "Stand " + Audio.hw-eq + ". Samen met deze EQ klinkt het dubbel.";
+            sub-color: Theme.warn;
+            if Audio.hw-eq != "Custom" : Chip { text: "Zet uit"; clicked => { Audio.hw-eq-off(); } }
+        }
+        area := Rectangle {
+            height: 156px;
+            Rectangle { height: 1px; background: Theme.line; }
+            for i in 10 : Rectangle {
+                x: area.width / 10 * (i + 0.5) - 2px;
+                y: 8px;
+                width: 4px;
+                height: area.height - 16px;
+                border-radius: 2px;
+                background: Theme.line.transparentize(0.3);
+            }
+            Path {
+                viewbox-width: self.width / 1px;
+                viewbox-height: self.height / 1px;
+                width: 100%;
+                height: 100%;
+                fill: Theme.accent.transparentize(Audio.eq-on ? 0.85 : 0.95);
+                commands: Audio.eq-path(self.width / 1px, self.height / 1px, 8, true, Audio.eq-rev);
+            }
+            Path {
+                viewbox-width: self.width / 1px;
+                viewbox-height: self.height / 1px;
+                width: 100%;
+                height: 100%;
+                stroke: Audio.eq-on ? Theme.accent : Theme.dim;
+                stroke-width: 2px;
+                commands: Audio.eq-path(self.width / 1px, self.height / 1px, 8, false, Audio.eq-rev);
+            }
+            for g[i] in Audio.eq-gains : Band {
+                x: area.width / 10 * i;
+                width: area.width / 10;
+                height: 100%;
+                value: g;
+                active: Audio.eq-on;
+                moved-to(v, save) => { Audio.set-gain(i, v, save); }
+            }
+        }
+        labels := Rectangle {
+            height: 32px;
+            for f[i] in ["31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"] : VerticalLayout {
+                x: labels.width / 10 * i;
+                width: labels.width / 10;
+                spacing: 1px;
+                Text {
+                    text: (Audio.eq-gains[i] > 0 ? "+" : "") + Audio.eq-gains[i];
+                    color: Audio.eq-on ? Theme.fg : Theme.dim;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                }
+                Text { text: f; color: Theme.dim; font-size: 10px; horizontal-alignment: center; }
+            }
+        }
+        GridLayout {
+            spacing: 8px;
+            for n[i] in Audio.eq-presets : Chip {
+                row: floor(i / 3);
+                col: mod(i, 3);
+                base: 130px;
+                text: n;
+                selected: Audio.eq-preset == n;
+                clicked => { Audio.choose-preset(n); }
+            }
+        }
+        if Audio.eq-user.length > 0 : SectionTitle { text: "Eigen presets"; }
+        for n in Audio.eq-user : HorizontalLayout {
+            spacing: 8px;
+            if root.naming != n : Chip {
+                horizontal-stretch: 4;
+                text: n;
+                selected: Audio.eq-preset == n;
+                clicked => { Audio.choose-preset(n); }
+            }
+            if root.naming != n : Chip { text: "Hernoem"; clicked => { root.naming = n; } }
+            if root.naming != n : Chip { text: "Verwijder"; clicked => { Audio.delete-preset(n); } }
+            if root.naming == n : NameField {
+                initial: n;
+                accepted(t) => { root.naming = ""; Audio.rename-preset(n, t); }
+                cancelled => { root.naming = ""; }
+            }
+        }
+        if root.naming == "+" : NameField {
+            accepted(t) => { root.naming = ""; Audio.save-preset(t); }
+            cancelled => { root.naming = ""; }
+        }
+        if root.naming != "+" : HorizontalLayout {
+            spacing: 8px;
+            Chip { text: "Opslaan als preset…"; clicked => { root.naming = "+"; } }
+            Chip { text: "Reset"; clicked => { Audio.choose-preset("Plat"); } }
+        }
+    }
+}
+
+component SidetonePage inherits Card {
+    VerticalLayout {
+        padding: 16px;
+        spacing: 16px;
+        if !Audio.has-sidetone : Text {
+            text: "Zet de koptelefoon aan om dit te gebruiken.";
+            color: Theme.dim;
+        }
+        if Audio.has-sidetone : Row {
+            label: "Sidetone";
+            sub: Audio.sidetone ? "Je hoort je eigen stem" : "Uit";
+            tip: "Je hoort jezelf praten in de koptelefoon. De koptelefoon onthoudt dit zelf.";
+            Toggle {
+                on: Audio.sidetone;
+                toggled(v) => { Audio.set-sidetone(v); }
+            }
+        }
+        if Audio.has-sidetone && Audio.sidetone : HorizontalLayout {
+            spacing: 12px;
+            Text { text: "Niveau"; color: Theme.dim; font-size: 12px; vertical-alignment: center; }
+            Slider {
+                horizontal-stretch: 1;
+                maximum: 15;
+                value: Audio.sidetone-level;
+                committed(v) => { Audio.set-sidetone-level(v); }
+            }
+            Text { text: Audio.sidetone-level + " / 15"; width: 50px; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; }
+        }
+    }
+}
+
+component AudioPage inherits Flickable {
+    in-out property <int> section;
+    // Scrollen met het muiswiel; slepen zou de EQ-schuiven in de weg zitten.
+    interactive: false;
+    content-height: max(self.height, content.preferred-height);
+    content := VerticalLayout {
+        width: root.width;
+        alignment: start;
+        spacing: 12px;
+        HeadsetCard { }
+        HorizontalLayout {
+            spacing: 8px;
+            Chip { base: 130px; text: "Equalizer"; selected: root.section == 0; clicked => { root.section = 0; } }
+            Chip { base: 130px; text: "Verlichting"; selected: root.section == 1; clicked => { root.section = 1; } }
+            Chip { base: 130px; text: "Sidetone"; selected: root.section == 2; clicked => { root.section = 2; } }
+        }
+        if root.section == 0 : EqPage { }
+        if root.section == 1 : LightPage { }
+        if root.section == 2 : SidetonePage { }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "MSI Center";
     icon: @image-url("../assets/msi-center.svg");
@@ -275,6 +826,8 @@ export component AppWindow inherits Window {
     default-font-size: 13px;
 
     in-out property <int> page: 0;
+    in-out property <int> audio-section: 0;
+    changed page => { Audio.page-changed(); }
     in property <string> toast;
     in property <bool> system-installed;
 
@@ -401,6 +954,12 @@ export component AppWindow inherits Window {
                     clicked => { root.page = 3; }
                 }
                 NavButton {
+                    icon: "M4 15 V12 A8 8 0 0 1 20 12 V15 M4 14 H7.5 V20 H4 Z M16.5 14 H20 V20 H16.5 Z";
+                    tip: "Audio";
+                    active: root.page == 5;
+                    clicked => { root.page = 5; }
+                }
+                NavButton {
                     icon: "M4 6 H20 M4 12 H20 M4 18 H20 M9 4 V8 M15 10 V14 M7 16 V20";
                     tip: "Instellingen";
                     active: root.page == 4;
@@ -415,13 +974,13 @@ export component AppWindow inherits Window {
             spacing: 12px;
 
             Text {
-                text: root.page == 0 ? "Overzicht" : root.page == 1 ? "Prestaties" : root.page == 2 ? "Batterij" : root.page == 3 ? "Systeem" : "Instellingen";
+                text: root.page == 0 ? "Overzicht" : root.page == 1 ? "Prestaties" : root.page == 2 ? "Batterij" : root.page == 3 ? "Systeem" : root.page == 5 ? "Audio" : "Instellingen";
                 font-size: 22px;
                 font-weight: 700;
                 color: Theme.fg;
             }
 
-            if !root.has-ec && root.page != 0 && root.page != 4 : Card {
+            if !root.has-ec && root.page != 0 && root.page != 4 && root.page != 5 : Card {
                 vertical-stretch: 0;
                 VerticalLayout {
                     padding: 16px;
@@ -709,6 +1268,12 @@ export component AppWindow inherits Window {
                 }
             }
 
+            // ===== Audio =====
+            if root.page == 5 : AudioPage {
+                vertical-stretch: 100;
+                section <=> root.audio-section;
+            }
+
             // ===== Instellingen =====
             if root.page == 4 : VerticalLayout {
                 vertical-stretch: 0;
@@ -726,6 +1291,19 @@ export component AppWindow inherits Window {
                             ChoiceTile { title: "Gamen"; sub: "Turbo · 100 %"; clicked => { root.apply-profile(0); } }
                             ChoiceTile { title: "Werk"; sub: "Comfort · 80 %"; clicked => { root.apply-profile(1); } }
                             ChoiceTile { title: "Stil"; sub: "Eco · Silent · 80 %"; clicked => { root.apply-profile(2); } }
+                        }
+                        SectionTitle {
+                            text: "Koptelefoon bij elk profiel";
+                            tip: "Stel op de Audio-tab je EQ en verlichting in en klik hier op Bewaar.";
+                        }
+                        for name[i] in ["Gamen", "Werk", "Stil"] : Row {
+                            label: name;
+                            sub: Audio.profiles[i];
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Chip { base: 140px; text: "Bewaar huidige"; clicked => { Audio.store-profile(i); } }
+                                Chip { text: "Wis"; clicked => { Audio.clear-profile(i); } }
+                            }
                         }
                     }
                 }
@@ -771,7 +1349,7 @@ export component AppWindow inherits Window {
                     }
                 }
                 Text {
-                    text: "MSI Center voor CachyOS · v0.1 · via msi-ec";
+                    text: "MSI Center voor CachyOS · v0.2 · via msi-ec";
                     color: Theme.dim.transparentize(0.3);
                     font-size: 11px;
                     horizontal-alignment: center;

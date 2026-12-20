@@ -1,4 +1,4 @@
-//! Eigen instellingen (accentkleur, autostart) en het state-bestand
+//! Eigen instellingen (accentkleur, koptelefoon, autostart) en het state-bestand
 //! dat de opstart-service gebruikt om je laatste keuzes terug te zetten.
 
 use crate::hw::Controls;
@@ -8,7 +8,7 @@ use std::path::PathBuf;
 pub const STATE: &str = "/var/lib/msi-center/state";
 pub const DEFAULT_ACCENT: &str = "#E4002B";
 
-fn config_home() -> PathBuf {
+pub fn config_home() -> PathBuf {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"))
@@ -18,22 +18,60 @@ fn settings_file() -> PathBuf {
     config_home().join("msi-center").join("settings")
 }
 
-pub fn load_accent() -> String {
+/// Alle waarden bij `key`. Het bestand bestaat uit regels `naam=waarde`; een naam mag vaker voorkomen.
+pub fn get_all(key: &str) -> Vec<String> {
     fs::read_to_string(settings_file())
-        .ok()
-        .and_then(|s| {
-            s.lines()
-                .find_map(|l| l.strip_prefix("accent=").map(|v| v.trim().to_string()))
-        })
-        .unwrap_or_else(|| DEFAULT_ACCENT.to_string())
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.split_once('='))
+        .filter(|(k, _)| *k == key)
+        .map(|(_, v)| v.trim().to_string())
+        .collect()
+}
+
+pub fn get(key: &str) -> Option<String> {
+    get_all(key).into_iter().next()
+}
+
+/// Vervangt alle regels van `key`; de rest van het bestand blijft staan.
+pub fn set_all(key: &str, values: &[String]) -> Result<(), String> {
+    let f = settings_file();
+    if let Some(dir) = f.parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let old = match fs::read_to_string(&f) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("Instellingen lezen mislukt: {e}")),
+    };
+    let mut out: String = old
+        .lines()
+        .filter(|l| l.split_once('=').is_none_or(|(k, _)| k != key))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    for v in values {
+        out += &format!("{key}={v}\n");
+    }
+    write_atomic(&f, &out).map_err(|e| format!("Instellingen opslaan mislukt: {e}"))
+}
+
+pub fn set(key: &str, value: &str) -> Result<(), String> {
+    set_all(key, &[value.to_string()])
+}
+
+/// Eerst een tijdelijk bestand, dan hernoemen: nooit een half bestand bij een storing.
+pub fn write_atomic(f: &std::path::Path, text: &str) -> std::io::Result<()> {
+    let tmp = f.with_extension("tmp");
+    fs::write(&tmp, text)?;
+    fs::rename(tmp, f)
+}
+
+pub fn load_accent() -> String {
+    get("accent").unwrap_or_else(|| DEFAULT_ACCENT.to_string())
 }
 
 pub fn save_accent(hex: &str) {
-    let f = settings_file();
-    if let Some(dir) = f.parent() {
-        let _ = fs::create_dir_all(dir);
-    }
-    let _ = fs::write(f, format!("accent={hex}\n"));
+    let _ = set("accent", hex);
 }
 
 // ---------- Autostart ----------

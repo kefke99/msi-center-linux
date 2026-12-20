@@ -1,7 +1,11 @@
 // MSI Center voor CachyOS: licht, zonder achtergrond-daemon, zonder root.
+mod audio_tab;
 mod config;
+mod eq;
 mod gpu;
+mod headset;
 mod hw;
+mod lighting;
 mod monitor;
 
 use slint::{Color, ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
@@ -104,6 +108,20 @@ fn title(mode: &str) -> String {
 }
 
 fn cli(args: &[String]) -> i32 {
+    match args[0].as_str() {
+        "--headset" => return headset::print_status(),
+        "--headset-sleep" => {
+            return match args.get(1).and_then(|v| v.parse().ok()) {
+                Some(m @ (0 | 15 | 30)) => headset::test_sleep(m),
+                _ => {
+                    println!("Gebruik: msi-center --headset-sleep 0|15|30");
+                    1
+                }
+            }
+        }
+        "--eq-install" => return audio_tab::install_eq(args.iter().any(|a| a == "--mijn-eq")),
+        _ => {}
+    }
     let c = hw::detect();
     let target = match args[0].as_str() {
         "--cycle-shift" => {
@@ -116,7 +134,7 @@ fn cli(args: &[String]) -> i32 {
         }
         "--shift" if args.len() > 1 => args[1].clone(),
         _ => {
-            println!("Gebruik: msi-center [--cycle-shift | --shift eco|comfort|turbo]");
+            println!("Gebruik: msi-center [--cycle-shift | --shift eco|comfort|turbo | --headset]");
             return 0;
         }
     };
@@ -177,6 +195,9 @@ fn main() {
         })
     };
 
+    // Audio-tab: koptelefoon en equalizer (eigen threads, alleen zolang de app draait).
+    let audio = audio_tab::AudioTab::new(&ui, toast.clone());
+
     // Na elke wijziging: echte stand teruglezen en opslaan voor de volgende opstart.
     let after = {
         let ui = ui.as_weak();
@@ -232,6 +253,7 @@ fn main() {
 
     {
         let after = after.clone();
+        let audio = audio.clone();
         ui.on_apply_profile(move |i| {
             let c = hw::detect();
             let (shift, fan, charge, name) = match i {
@@ -246,6 +268,7 @@ fn main() {
             if res.is_ok() && c.charge_end.is_some() {
                 res = hw::set_charge_end(charge);
             }
+            audio.apply_profile(i as usize);
             after(res, &format!("Profiel {name} actief"));
         });
     }
@@ -327,11 +350,16 @@ fn main() {
     if let Some(p) = std::env::var("MSI_CENTER_PAGE").ok().and_then(|p| p.parse().ok()) {
         ui.set_page(p);
     }
+    if let Some(p) = std::env::var("MSI_CENTER_SECTION").ok().and_then(|p| p.parse().ok()) {
+        ui.set_audio_section(p);
+    }
     if std::env::var_os("MSI_CENTER_BENCH").is_some() {
         bench.start(TimerMode::SingleShot, Duration::from_millis(1), move || {
             println!("venster klaar na {} ms", started.elapsed().as_millis());
         });
     }
 
+    audio.page_changed();
     ui.run().expect("app gestopt met fout");
+    audio.shutdown();
 }

@@ -1,6 +1,6 @@
 [package]
 name = "msi-center"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Lichte MSI Center-vervanger voor CachyOS (msi-ec)"
 license = "MIT"
@@ -11,6 +11,8 @@ license = "MIT"
 slint = { version = "1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2"] }
 # Om NVML (libnvidia-ml) pas te laden als de GPU al wakker is.
 libloading = "0.8"
+# Voor /dev/hidraw en udev-meldingen (koptelefoon). Zat al in de boom via Slint.
+libc = "0.2"
 
 [build-dependencies]
 slint-build = "1"
