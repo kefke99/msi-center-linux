@@ -2,7 +2,7 @@
 
 Een kleine, snelle app voor je **MSI Stealth 15 A13VF**: prestaties, fans, batterij en sensoren in één rustig venster.
 
-- Start in ongeveer 0,2 seconde en gebruikt ongeveer 24 MB geheugen.
+- Start in ongeveer 0,2 seconde en gebruikt ongeveer 22 MB geheugen (26 MB als de NVIDIA-kaart wakker is).
 - Draait niet op de achtergrond. Sluit je het venster, dan is de app echt weg.
 - Meet alleen als het venster open en zichtbaar is.
 - Maakt de NVIDIA-kaart nooit wakker: slaapt de GPU, dan staat er "Slaapt".
@@ -119,6 +119,6 @@ Uit de terminal werkt het ook: `msi-center --cycle-shift` of `msi-center --shift
 ## Voor nieuwsgierigen
 
 - Rust + Slint, met een software-renderer: geen OpenGL, dus de NVIDIA-GPU wordt nooit gewekt.
-- NVML (`libnvidia-ml`) wordt pas geladen als de GPU al wakker is. Na een paar seconden 0 % gebruik laat de app hem 20 seconden met rust, zodat hij kan inslapen.
+- NVML (`libnvidia-ml`) wordt alleen geladen als de GPU al wakker is, en na elke meting weer losgelaten. Dat scheelt ruim 20 MB. Na een paar seconden 0 % gebruik laat de app hem 20 seconden met rust, zodat hij kan inslapen.
 - Code: `src/` (Rust), `ui/app.slint` (interface), `system/` (rechten en opstart-service).
 - Opstarttijd meten: `MSI_CENTER_BENCH=1 msi-center`

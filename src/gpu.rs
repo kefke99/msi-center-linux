@@ -1,5 +1,8 @@
 //! NVIDIA-GPU uitlezen via NVML, maar alleen als de GPU al wakker is.
 //! Slaapt hij (runtime power management), dan raken we hem niet aan.
+//!
+//! NVML houdt na nvmlInit ruim 20 MB vast, ook na nvmlShutdown. Daarom laden we de bibliotheek
+//! per meting en laten we hem daarna weer los (kost ongeveer 11 ms rekentijd per keer).
 
 use crate::hw::read;
 use libloading::Library;
@@ -90,8 +93,8 @@ pub enum GpuState {
 
 pub struct Gpu {
     pci: Option<PathBuf>,
-    nvml: Option<Nvml>,
-    tried_load: bool,
+    /// NVML ontbreekt: niet elke seconde opnieuw zoeken.
+    no_nvml: bool,
     idle_ticks: u32,
     pause_until: Option<Instant>,
 }
@@ -105,7 +108,7 @@ fn find_nvidia() -> Option<PathBuf> {
 
 impl Gpu {
     pub fn new() -> Self {
-        Gpu { pci: find_nvidia(), nvml: None, tried_load: false, idle_ticks: 0, pause_until: None }
+        Gpu { pci: find_nvidia(), no_nvml: false, idle_ticks: 0, pause_until: None }
     }
 
     pub fn sample(&mut self) -> GpuState {
@@ -123,12 +126,15 @@ impl Gpu {
             }
             self.pause_until = None;
         }
-        if !self.tried_load {
-            self.tried_load = true;
-            self.nvml = Nvml::load();
+        if self.no_nvml {
+            return GpuState::Resting;
         }
-        let Some(n) = &self.nvml else { return GpuState::Resting };
-        let s = unsafe { Self::query(n) };
+        let Some(n) = Nvml::load() else {
+            self.no_nvml = true;
+            return GpuState::Resting;
+        };
+        let s = unsafe { Self::query(&n) };
+        drop(n); // geeft het geheugen van NVML terug
         match s {
             Some(s) => {
                 if s.util == 0 {
@@ -185,5 +191,22 @@ impl Gpu {
         };
         (n.shutdown)();
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Alleen met een wakkere NVIDIA-GPU: cargo test -- --ignored --nocapture gpu
+    #[test]
+    #[ignore]
+    fn gpu_awake_gives_full_sample() {
+        let mut g = Gpu::new();
+        for _ in 0..2 {
+            let GpuState::Active(s) = g.sample() else { panic!("GPU is niet wakker") };
+            println!("{} {} % {:?} C {}/{} MB {:?} W {:?} MHz", s.name, s.util, s.temp, s.vram_used_mb, s.vram_total_mb, s.power_w, s.clock_mhz);
+            assert!(s.name != "NVIDIA" && s.temp.is_some() && s.vram_total_mb > 0 && s.clock_mhz.is_some());
+        }
     }
 }
