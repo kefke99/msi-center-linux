@@ -657,8 +657,8 @@ component OnOff inherits Row {
     callback picked(int);
     HorizontalLayout {
         spacing: 8px;
-        Chip { base: 64px; text: Lang.t("Aan", "On"); selected: root.state == 1; clicked => { root.picked(1); } }
-        Chip { base: 64px; text: Lang.t("Uit", "Off"); selected: root.state == 0; clicked => { root.picked(0); } }
+        Chip { width: 72px; text: Lang.t("Aan", "On"); selected: root.state == 1; clicked => { root.picked(1); } }
+        Chip { width: 72px; text: Lang.t("Uit", "Off"); selected: root.state == 0; clicked => { root.picked(0); } }
     }
 }
 
@@ -1542,7 +1542,7 @@ export component AppWindow inherits Window {
                     }
                 }
                 Text {
-                    text: Lang.t("MSI Center voor CachyOS · v0.2 · via msi-ec", "MSI Center for Linux · v0.3 · via msi-ec");
+                    text: Lang.t("MSI Center voor Linux · v0.3 · via msi-ec", "MSI Center for Linux · v0.3 · via msi-ec");
                     color: Theme.dim.transparentize(0.3);
                     font-size: 11px;
                     horizontal-alignment: center;
