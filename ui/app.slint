@@ -886,6 +886,13 @@ export component AppWindow inherits Window {
 
     // Bediening (alleen tonen wat de driver echt aanbiedt)
     in property <bool> has-ec;
+    in property <bool> laptop;
+    in property <bool> is-msi;
+    in property <bool> has-hybrid;
+    in property <bool> has-nvidia;
+    in property <string> igpu;
+    // Een vaste pc heeft geen EC en geen batterij: die tabs zouden leeg zijn.
+    property <bool> laptop-tabs: root.has-ec || root.laptop;
     in property <[string]> shift-modes;
     in property <string> shift-mode;
     in property <[string]> fan-modes;
@@ -967,19 +974,19 @@ export component AppWindow inherits Window {
                     active: root.page == 0;
                     clicked => { root.page = 0; }
                 }
-                NavButton {
+                if root.laptop-tabs : NavButton {
                     icon: "M13 2 L4 14 H11 L10 22 L20 10 H13 Z";
                     tip: Lang.t("Prestaties", "Performance");
                     active: root.page == 1;
                     clicked => { root.page = 1; }
                 }
-                NavButton {
+                if root.laptop-tabs : NavButton {
                     icon: "M3 7 H18 V17 H3 Z M20.5 10 V14 M6 10 V14 M9.5 10 V14";
                     tip: Lang.t("Batterij", "Battery");
                     active: root.page == 2;
                     clicked => { root.page = 2; }
                 }
-                NavButton {
+                if root.laptop-tabs : NavButton {
                     icon: "M3 6 H21 V18 H3 Z M6 9.5 H7 M9.5 9.5 H10.5 M13 9.5 H14 M16.5 9.5 H17.5 M8 14.5 H16";
                     tip: Lang.t("Systeem", "System");
                     active: root.page == 3;
@@ -1012,12 +1019,13 @@ export component AppWindow inherits Window {
                 color: Theme.fg;
             }
 
-            if !root.has-ec && root.page != 0 && root.page != 4 && root.page != 5 : Card {
+            if !root.has-ec && (root.page == 1 || root.page == 3) : Card {
                 vertical-stretch: 0;
                 VerticalLayout {
                     padding: 16px;
                     Text {
-                        text: Lang.t("De msi-ec-driver is niet gevonden. Installeer msi-ec-dkms-git en herstart (zie README).", "The msi-ec driver was not found. Install msi-ec-dkms-git and reboot (see README).");
+                        text: root.is-msi ? Lang.t("De msi-ec-driver is niet actief. Installeer msi-ec-dkms-git en herstart (zie README). Al gedaan? Dan kent de driver jouw model nog niet; kijk op github.com/BeardOverflow/msi-ec.", "The msi-ec driver is not active. Install msi-ec-dkms-git and reboot (see README). Already done? Then the driver does not know your model yet; see github.com/BeardOverflow/msi-ec.")
+                            : Lang.t("Deze tab werkt alleen op een MSI-laptop.", "This tab only works on an MSI laptop.");
                         color: Theme.warn;
                         wrap: word-wrap;
                     }
@@ -1098,7 +1106,7 @@ export component AppWindow inherits Window {
             if root.page == 1 && root.has-ec : VerticalLayout {
                 vertical-stretch: 0;
                 spacing: 12px;
-                Card {
+                if root.shift-modes.length > 0 : Card {
                     VerticalLayout {
                         padding: 16px;
                         spacing: 10px;
@@ -1117,7 +1125,7 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
-                Card {
+                if root.fan-modes.length > 0 : Card {
                     VerticalLayout {
                         padding: 16px;
                         spacing: 10px;
@@ -1151,13 +1159,13 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
-                Card {
+                if root.has-hybrid : Card {
                     VerticalLayout {
                         padding: 16px;
                         spacing: 10px;
                         SectionTitle {
                             text: Lang.t("GPU-modus", "GPU mode");
-                            tip: Lang.t("Alleen Intel schakelt de NVIDIA-kaart helemaal uit (zuinigst, maar geen gamen op de RTX). Alleen-NVIDIA gaat via de MUX-optie in het BIOS. Na wisselen moet je herstarten.", "Intel only turns the NVIDIA GPU off completely (most efficient, but no gaming on it). NVIDIA only is set with the MUX option in the BIOS. Reboot after switching.");
+                            tip: Lang.t("Zonder NVIDIA is het zuinigst, maar dan kun je er niet op gamen. Alleen-NVIDIA gaat via de MUX-optie in het BIOS. Na wisselen moet je herstarten.", "Turning NVIDIA off is most efficient, but then you cannot game on it. NVIDIA only is set with the MUX option in the BIOS. Reboot after switching.");
                         }
                         Text {
                             text: Lang.t("Scherm loopt nu via: ", "The display now runs on: ") + root.gpu-panel;
@@ -1167,7 +1175,7 @@ export component AppWindow inherits Window {
                         if root.gpu-switch : HorizontalLayout {
                             spacing: 8px;
                             ChoiceTile {
-                                title: Lang.t("Alleen Intel", "Intel only");
+                                title: Lang.t("Alleen " + root.igpu, root.igpu + " only");
                                 sub: Lang.t("Zuinigst", "Most efficient");
                                 selected: root.gpu-mode == "integrated";
                                 clicked => { root.set-gpu-mode("integrated"); }
@@ -1179,7 +1187,7 @@ export component AppWindow inherits Window {
                                 clicked => { root.set-gpu-mode("hybrid"); }
                             }
                         }
-                        if !root.gpu-switch : Text {
+                        if !root.gpu-switch && root.has-nvidia : Text {
                             text: Lang.t("Om te wisselen is envycontrol nodig (zie README).", "Switching requires envycontrol (see README).");
                             color: Theme.dim;
                             font-size: 12px;

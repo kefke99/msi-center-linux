@@ -84,6 +84,7 @@ pub struct Monitor {
     rapl_max: u64,
     rapl_prev: Option<u64>,
     fans: Vec<PathBuf>,
+    named_fans: bool,
     nvme_temps: Vec<PathBuf>,
     bat: Option<PathBuf>,
     disk_prev: Option<(u64, u64)>,
@@ -133,12 +134,18 @@ fn meminfo() -> (u64, u64, u64, u64) {
     (get("MemTotal:"), get("MemAvailable:"), get("SwapTotal:"), get("SwapFree:"))
 }
 
+/// Hele schijven (NVMe en SATA), geen partities: die zouden dubbel tellen.
+fn is_whole_disk(name: &str) -> bool {
+    (name.starts_with("nvme") && !name.contains('p'))
+        || (name.starts_with("sd") && !name.ends_with(|c: char| c.is_ascii_digit()))
+}
+
 fn disk_bytes() -> (u64, u64) {
     let mut r = 0;
     let mut w = 0;
     for l in fs::read_to_string("/proc/diskstats").unwrap_or_default().lines() {
         let f: Vec<&str> = l.split_whitespace().collect();
-        if f.len() > 9 && f[2].starts_with("nvme") && !f[2].contains('p') {
+        if f.len() > 9 && is_whole_disk(f[2]) {
             r += f[5].parse::<u64>().unwrap_or(0) * 512;
             w += f[9].parse::<u64>().unwrap_or(0) * 512;
         }
@@ -182,6 +189,10 @@ impl Monitor {
                 .map(|l| PathBuf::from(l.to_string_lossy().replace("_label", "_input")))
                 .unwrap_or_else(|| d.join("temp1_input"))
         });
+        // AMD-processors melden hun temperatuur via k10temp.
+        let core_temp = core_temp.or_else(|| {
+            ["k10temp", "zenpower"].iter().flat_map(|n| find(n)).map(|d| d.join("temp1_input")).find(|p| p.exists())
+        });
 
         let mut freq_files: Vec<PathBuf> = fs::read_dir("/sys/devices/system/cpu")
             .map(|d| {
@@ -197,13 +208,25 @@ impl Monitor {
         let rapl = fs::read_to_string(rapl_dir.join("energy_uj")).ok().map(|_| rapl_dir.join("energy_uj"));
         let rapl_max = read_num(rapl_dir.join("max_energy_range_uj")).unwrap_or(u64::MAX);
 
-        let fans = find("msi_wmi_platform")
+        let fans: Vec<PathBuf> = find("msi_wmi_platform")
             .into_iter()
             .next()
             .map(|d| {
                 (1..=2).map(|i| d.join(format!("fan{i}_input"))).filter(|p| p.exists()).collect()
             })
             .unwrap_or_default();
+
+        // Andere pc's: de fans van het moederbord, zonder vaste namen.
+        let named_fans = !fans.is_empty();
+        let fans = if named_fans {
+            fans
+        } else {
+            mons.iter()
+                .filter(|(n, _)| !matches!(n.as_str(), "amdgpu" | "nouveau"))
+                .map(|(_, d)| (1..=8).map(|i| d.join(format!("fan{i}_input"))).filter(|p| p.exists()).collect::<Vec<_>>())
+                .find(|v| !v.is_empty())
+                .unwrap_or_default()
+        };
 
         let nvme_temps = find("nvme").into_iter().map(|d| d.join("temp1_input")).collect();
 
@@ -216,6 +239,7 @@ impl Monitor {
             rapl_max,
             rapl_prev: None,
             fans,
+            named_fans,
             nvme_temps,
             bat: battery_dir(),
             disk_prev: None,
@@ -276,7 +300,7 @@ impl Monitor {
         match self.gpu.sample() {
             GpuState::Absent => {
                 s.gpu_big = "—".into();
-                s.gpu_line = t("Geen NVIDIA-GPU gevonden", "No NVIDIA GPU found").into();
+                s.gpu_line = t("Geen NVIDIA- of AMD-GPU gevonden", "No NVIDIA or AMD GPU found").into();
                 self.h_gpu.push(0.0);
             }
             GpuState::Sleeping => {
@@ -330,11 +354,15 @@ impl Monitor {
         } else {
             let max = rpm.iter().copied().max().unwrap_or(0);
             s.fan_big = if max == 0 { t("Stil", "Silent").into() } else { format!("{max} RPM") };
-            let names = ["CPU", "GPU"];
             s.fan_line = rpm
                 .iter()
                 .enumerate()
-                .map(|(i, r)| format!("{} {}", names.get(i).unwrap_or(&"Fan"), r))
+                .filter(|(_, r)| self.named_fans || **r > 0) // lege aansluitingen op een moederbord
+                .map(|(i, r)| match (self.named_fans, i) {
+                    (true, 0) => format!("CPU {r}"),
+                    (true, 1) => format!("GPU {r}"),
+                    _ => format!("Fan {} {r}", i + 1),
+                })
                 .collect::<Vec<_>>()
                 .join("  ·  ");
         }
@@ -389,7 +417,7 @@ impl Monitor {
             .filter_map(read_num::<i64>)
             .map(|t| format!("{}°", t / 1000))
             .collect();
-        s.disk_big = if temps.is_empty() { "NVMe".into() } else { temps.join(" / ") };
+        s.disk_big = if temps.is_empty() { "—".into() } else { temps.join(" / ") };
         let (r, w) = disk_bytes();
         if let (Some((pr, pw)), false) = (self.disk_prev, first) {
             s.disk_line = tf!(
@@ -419,5 +447,15 @@ impl Monitor {
         s.net_spark = self.h_net.bars(self.h_net.max());
 
         s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn whole_disks_only() {
+        for (n, want) in [("nvme0n1", true), ("nvme0n1p2", false), ("sda", true), ("sda1", false), ("zram0", false), ("dm-0", false)] {
+            assert_eq!(super::is_whole_disk(n), want, "{n}");
+        }
     }
 }

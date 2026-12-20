@@ -40,6 +40,8 @@ pub fn battery_dir() -> Option<PathBuf> {
         .flatten()
         .map(|e| e.path())
         .filter(|p| read(p.join("type")).as_deref() == Some("Battery"))
+        // Een draadloze muis of koptelefoon meldt zich ook als batterij.
+        .filter(|p| read(p.join("scope")).as_deref() != Some("Device"))
         .collect();
     dirs.sort();
     dirs.into_iter().next()
@@ -48,6 +50,8 @@ pub fn battery_dir() -> Option<PathBuf> {
 /// Alles wat de app kan bedienen. `None` of een lege lijst = niet ondersteund (wordt verborgen).
 #[derive(Default, Clone)]
 pub struct Controls {
+    /// De msi-ec-driver is er en biedt minstens één instelling aan.
+    pub ec: bool,
     pub shift_modes: Vec<String>,
     pub shift_mode: String,
     pub fan_modes: Vec<String>,
@@ -100,6 +104,9 @@ pub fn detect() -> Controls {
         c.super_battery = on_off("super_battery");
         c.webcam = on_off("webcam");
         c.fn_swap = read(ec("fn_key")).map(|v| v == "left");
+        c.ec = !c.shift_modes.is_empty()
+            || !c.fan_modes.is_empty()
+            || [c.cooler_boost, c.super_battery, c.webcam, c.fn_swap].iter().any(Option::is_some);
     }
     if let Some(b) = battery_dir() {
         c.charge_end = read_num(b.join("charge_control_end_threshold"));
@@ -166,6 +173,38 @@ pub fn has_program(name: &str) -> bool {
         .unwrap_or(false)
 }
 
+fn vendor_name(id: &str) -> Option<&'static str> {
+    match id {
+        "0x10de" => Some("NVIDIA"),
+        "0x8086" => Some("Intel"),
+        "0x1002" => Some("AMD"),
+        _ => None,
+    }
+}
+
+/// Merken van alle videokaarten in deze computer.
+pub fn gpu_vendors() -> Vec<&'static str> {
+    let mut v: Vec<_> = fs::read_dir("/sys/bus/pci/devices")
+        .map(|d| {
+            d.flatten()
+                .map(|e| e.path())
+                .filter(|p| read(p.join("class")).is_some_and(|c| c.starts_with("0x03")))
+                .filter_map(|p| vendor_name(&read(p.join("vendor"))?))
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
+/// Staat er "Micro-Star" (MSI) op het moederbord?
+pub fn is_msi() -> bool {
+    ["sys_vendor", "board_vendor"]
+        .iter()
+        .filter_map(|f| read(Path::new("/sys/class/dmi/id").join(f)))
+        .any(|v| v.to_lowercase().contains("micro-star"))
+}
+
 /// Welke GPU stuurt het interne scherm aan? (alleen lezen)
 pub fn panel_gpu() -> String {
     let Ok(entries) = fs::read_dir("/sys/class/drm") else {
@@ -177,10 +216,12 @@ pub fn panel_gpu() -> String {
             continue;
         }
         let card = name.split('-').next().unwrap_or_default();
-        return match read(format!("/sys/class/drm/{card}/device/vendor")).as_deref() {
-            Some("0x10de") => "NVIDIA (dGPU via MUX)".into(),
-            Some("0x8086") => t("Intel (hybride)", "Intel (hybrid)").into(),
-            _ => t("onbekend", "unknown").into(),
+        let id = read(format!("/sys/class/drm/{card}/device/vendor")).unwrap_or_default();
+        return match vendor_name(&id) {
+            Some("NVIDIA") => "NVIDIA (dGPU via MUX)".into(),
+            Some(v) if gpu_vendors().len() > 1 => tf!("{v} (hybride)", "{v} (hybrid)"),
+            Some(v) => v.into(),
+            None => t("onbekend", "unknown").into(),
         };
     }
     t("onbekend", "unknown").into()

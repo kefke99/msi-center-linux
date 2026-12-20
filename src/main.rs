@@ -53,7 +53,7 @@ fn refresh_controls(ui: &AppWindow) -> hw::Controls {
     let (k, kmax) = c.kbd.unwrap_or((0, 0));
     ui.set_kbd(k);
     ui.set_kbd_max(kmax);
-    ui.set_has_ec(!c.shift_modes.is_empty());
+    ui.set_has_ec(c.ec);
     c
 }
 
@@ -168,7 +168,14 @@ fn main() {
     ui.set_restore(config::restore_enabled());
     ui.set_system_installed(config::state_installed());
     ui.set_gpu_panel(hw::panel_gpu().into());
-    ui.set_gpu_switch(hw::has_program("envycontrol"));
+    let gpus = hw::gpu_vendors();
+    let nvidia = gpus.contains(&"NVIDIA");
+    ui.set_laptop(hw::battery_dir().is_some());
+    ui.set_is_msi(hw::is_msi());
+    ui.set_has_hybrid(gpus.len() > 1);
+    ui.set_has_nvidia(nvidia);
+    ui.set_igpu(gpus.iter().copied().find(|v| *v != "NVIDIA").unwrap_or("Intel").into());
+    ui.set_gpu_switch(nvidia && hw::has_program("envycontrol"));
     if ui.get_gpu_switch() {
         query_gpu_mode(ui.as_weak());
     }

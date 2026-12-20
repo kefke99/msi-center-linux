@@ -1,4 +1,4 @@
-//! NVIDIA-GPU uitlezen via NVML, maar alleen als de GPU al wakker is.
+//! NVIDIA-GPU uitlezen via NVML, of een AMD-GPU via sysfs, maar alleen als de GPU al wakker is.
 //! Slaapt hij (runtime power management), dan raken we hem niet aan.
 //!
 //! NVML houdt na nvmlInit ruim 20 MB vast, ook na nvmlShutdown. Daarom laden we de bibliotheek
@@ -8,7 +8,7 @@ use crate::hw::read;
 use libloading::Library;
 use std::ffi::{c_char, c_void, CStr};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 type Dev = *mut c_void;
@@ -82,7 +82,7 @@ pub struct GpuSample {
 }
 
 pub enum GpuState {
-    /// Geen NVIDIA-GPU gevonden
+    /// Geen NVIDIA- of AMD-GPU gevonden
     Absent,
     /// GPU slaapt (D3), wordt niet aangeraakt
     Sleeping,
@@ -93,22 +93,61 @@ pub enum GpuState {
 
 pub struct Gpu {
     pci: Option<PathBuf>,
+    amd: bool,
+    /// Een GPU die het scherm aanstuurt slaapt nooit; die hoeven we geen rust te geven.
+    rests: bool,
     /// NVML ontbreekt: niet elke seconde opnieuw zoeken.
     no_nvml: bool,
     idle_ticks: u32,
     pause_until: Option<Instant>,
 }
 
-fn find_nvidia() -> Option<PathBuf> {
-    fs::read_dir("/sys/bus/pci/devices").ok()?.flatten().map(|e| e.path()).find(|p| {
-        read(p.join("vendor")).as_deref() == Some("0x10de")
-            && read(p.join("class")).is_some_and(|c| c.starts_with("0x03"))
+fn find_gpus(vendor: &str) -> Vec<PathBuf> {
+    let Ok(d) = fs::read_dir("/sys/bus/pci/devices") else { return Vec::new() };
+    let mut v: Vec<PathBuf> = d
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            read(p.join("vendor")).as_deref() == Some(vendor)
+                && read(p.join("class")).is_some_and(|c| c.starts_with("0x03"))
+        })
+        .collect();
+    v.sort();
+    v
+}
+
+fn drives_display(pci: &Path) -> bool {
+    read(pci.join("boot_vga")).as_deref() == Some("1")
+}
+
+/// Waarden van de amdgpu-driver. `None` als de driver (nog) niets geeft.
+fn amd_sample(pci: &Path) -> Option<GpuSample> {
+    let num = |p: PathBuf| read(p).and_then(|v| v.parse::<u64>().ok());
+    let util = num(pci.join("gpu_busy_percent"))? as u32;
+    let mon = fs::read_dir(pci.join("hwmon")).ok().and_then(|mut d| d.next()?.ok()).map(|e| e.path()).unwrap_or_default();
+    let mb = |f: &str| num(pci.join(f)).unwrap_or(0) / 1_048_576;
+    Some(GpuSample {
+        name: "AMD Radeon".into(),
+        util,
+        temp: num(mon.join("temp1_input")).map(|t| (t / 1000) as u32),
+        vram_used_mb: mb("mem_info_vram_used"),
+        vram_total_mb: mb("mem_info_vram_total"),
+        power_w: num(mon.join("power1_average")).or_else(|| num(mon.join("power1_input"))).map(|p| p as f32 / 1e6),
+        clock_mhz: num(mon.join("freq1_input")).map(|f| (f / 1_000_000) as u32),
     })
 }
 
 impl Gpu {
     pub fn new() -> Self {
-        Gpu { pci: find_nvidia(), no_nvml: false, idle_ticks: 0, pause_until: None }
+        // NVIDIA gaat voor. Bij twee AMD-GPU's is de aparte kaart degene die het scherm niet aanstuurt.
+        let nvidia = find_gpus("0x10de").into_iter().next();
+        let amd = nvidia.is_none();
+        let pci = nvidia.or_else(|| {
+            let v = find_gpus("0x1002");
+            v.iter().find(|p| !drives_display(p)).or(v.first()).cloned()
+        });
+        let rests = pci.as_deref().is_some_and(|p| !drives_display(p));
+        Gpu { pci, amd, rests, no_nvml: false, idle_ticks: 0, pause_until: None }
     }
 
     pub fn sample(&mut self) -> GpuState {
@@ -126,18 +165,19 @@ impl Gpu {
             }
             self.pause_until = None;
         }
-        if self.no_nvml {
-            return GpuState::Resting;
-        }
-        let Some(n) = Nvml::load() else {
+        let s = if self.amd {
+            amd_sample(pci)
+        } else if self.no_nvml {
+            None
+        } else if let Some(n) = Nvml::load() {
+            unsafe { Self::query(&n) } // daarna gaat `n` weg en is het geheugen van NVML terug
+        } else {
             self.no_nvml = true;
-            return GpuState::Resting;
+            None
         };
-        let s = unsafe { Self::query(&n) };
-        drop(n); // geeft het geheugen van NVML terug
         match s {
             Some(s) => {
-                if s.util == 0 {
+                if s.util == 0 && self.rests {
                     self.idle_ticks += 1;
                     if self.idle_ticks >= 3 {
                         self.idle_ticks = 0;
@@ -197,6 +237,23 @@ impl Gpu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn amd_values_from_sysfs() {
+        let d = std::env::temp_dir().join(format!("msi-center-amd-{}", std::process::id()));
+        let m = d.join("hwmon/hwmon3");
+        fs::create_dir_all(&m).unwrap();
+        assert!(amd_sample(&d).is_none());
+        for (f, v) in [("gpu_busy_percent", "37"), ("mem_info_vram_used", "1073741824"), ("mem_info_vram_total", "8589934592")] {
+            fs::write(d.join(f), format!("{v}\n")).unwrap();
+        }
+        for (f, v) in [("temp1_input", "61000"), ("power1_average", "42500000"), ("freq1_input", "2105000000")] {
+            fs::write(m.join(f), format!("{v}\n")).unwrap();
+        }
+        let s = amd_sample(&d).unwrap();
+        fs::remove_dir_all(&d).unwrap();
+        assert_eq!((s.util, s.temp, s.vram_used_mb, s.vram_total_mb, s.power_w, s.clock_mhz), (37, Some(61), 1024, 8192, Some(42.5), Some(2105)));
+    }
 
     /// Alleen met een wakkere NVIDIA-GPU: cargo test -- --ignored --nocapture gpu
     #[test]
