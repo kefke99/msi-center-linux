@@ -2,11 +2,11 @@
 
 [English](README.en.md)
 
-Een kleine, snelle app voor MSI-laptops op Linux: prestaties, fans, batterij, sensoren en een Razer-koptelefoon in één rustig venster.
+Een kleine, snelle app voor MSI-laptops op Linux: prestaties, fans, batterij, sensoren en je koptelefoon in één rustig venster.
 
 <p align="center"><img src="docs/screenshots/overzicht.png" width="420" alt="Het Overzicht met CPU, GPU, geheugen, fans en batterij"></p>
 
-- **Licht:** start in ongeveer 0,2 seconde en gebruikt ongeveer 22 MB geheugen (26 MB als de NVIDIA-kaart wakker is).
+- **Licht:** start in ongeveer 0,2 seconde en gebruikt ongeveer 23 MB geheugen (26 MB als de NVIDIA-kaart wakker is).
 - **Niets op de achtergrond:** sluit je het venster, dan is de app echt weg.
 - **Zuinig:** meet alleen als het venster open en zichtbaar is, en maakt de NVIDIA-kaart nooit wakker.
 - **Voorzichtig:** alle laptopinstellingen gaan via de `msi-ec`-driver en de kernel. De app schrijft nooit zelf naar de EC-chip.
@@ -18,10 +18,11 @@ Een kleine, snelle app voor MSI-laptops op Linux: prestaties, fans, batterij, se
 | | |
 |---|---|
 | **Getest op** | Alleen een MSI Stealth 15 A13VF met CachyOS, KDE Plasma en Wayland |
-| **Andere MSI-laptops** | Kan werken als [msi-ec](https://github.com/BeardOverflow/msi-ec) je model ondersteunt, maar is niet getest. Wat je laptop niet kan, verbergt de app |
-| **Andere Linux-versies** | Niet getest. De uitleg hieronder is voor Arch en CachyOS |
-| **Koptelefoon** | Alleen de Razer Barracuda X Chroma met de USB-dongle (`1532:0574`). Zonder koptelefoon werkt de rest gewoon |
-| **Taal** | De app zelf is in het Nederlands |
+| **Andere MSI-laptops** | Zou moeten werken als [msi-ec](https://github.com/BeardOverflow/msi-ec) je model ondersteunt, met Intel of AMD. Niet getest. Wat je laptop niet kan, verbergt de app |
+| **Vaste pc's** | Alleen Overzicht en Audio, want msi-ec is voor laptops gemaakt. Niet getest |
+| **Andere Linux-versies** | Niet getest. Het pakket is voor Arch, CachyOS en andere systemen op basis van Arch |
+| **Koptelefoon** | Getest met de Razer Barracuda X Chroma met de USB-dongle (`1532:0574`). Heb je een andere? Zie [Andere koptelefoons](#andere-koptelefoons) |
+| **Taal** | Nederlands en Engels. De app volgt je systeem, en je kunt het wijzigen bij Instellingen |
 
 ## De tabs
 
@@ -65,7 +66,7 @@ Meer uitleg staat bij [De Audio-tab](#de-audio-tab-razer-barracuda-x-chroma).
 <img src="docs/screenshots/instellingen.png" width="360" alt="De tab Instellingen">
 
 - **Profielen:** Gamen, Werk en Stil zetten met één klik meerdere dingen tegelijk goed. Je kunt er ook een equalizer en kleur voor je koptelefoon aan koppelen.
-- **Accentkleur** van de app.
+- **Accentkleur** en **taal** van de app.
 - **Starten met het systeem:** opent het venster na het inloggen.
 - **Instellingen terugzetten bij opstarten:** zet je laatste keuzes terug na een herstart.
 
@@ -93,66 +94,75 @@ Werkt via de **USB-dongle** (2.4 GHz). Razer-software, OpenRazer of OpenRGB is n
 De EQ-presets van Razer zelf (Game, Music, Movie) zet de app uit, zodat je geen twee equalizers over elkaar hoort.
 De stand bekijken in de terminal kan ook: `msi-center --headset`.
 
+## Andere koptelefoons
+
+- **Equalizer en volume** werken met elke koptelefoon: kies de jouwe op de Audio-tab en klik op **Stel in**.
+- **Batterij, sidetone, automatisch uitschakelen, verlichting aan/uit en meer** gaan via [HeadsetControl](https://github.com/Sapd/HeadsetControl). Dat kent veel modellen van onder andere Logitech, SteelSeries, HyperX en Corsair. [Kijk of de jouwe erbij staat](https://github.com/Sapd/HeadsetControl#supported-devices). De app toont alleen wat HeadsetControl voor jouw koptelefoon opgeeft.
+
+Ik heb deze koptelefoons zelf niet en kon dit deel alleen met voorbeeldgegevens testen. Laat het [hier](https://github.com/kefke99/msi-center-linux/issues) weten als de jouwe werkt, of juist niet.
+
 ## Installeren
 
-De uitleg is voor Arch en CachyOS.
+Voor Arch en CachyOS.
 
-1. Installeer Rust en git:
-   ```bash
-   sudo pacman -S --needed rust git
-   ```
-2. Installeer de driver uit de AUR. Je hebt daarvoor ook de headers van je kernel nodig (bijvoorbeeld `linux-cachyos-headers`). Herstart daarna.
+1. **MSI-laptop? Installeer de driver** uit de AUR. Je hebt ook de headers van je kernel nodig (bijvoorbeeld `linux-cachyos-headers`). Op een vaste pc sla je deze stap over.
    ```bash
    paru -S msi-ec-dkms-git
    ```
-3. Haal de code op:
+2. **Download de app:**
    ```bash
-   git clone https://github.com/kefke99/msi-center-linux.git
+   curl -LO https://github.com/kefke99/msi-center-linux/releases/latest/download/msi-center-linux-x86_64.pkg.tar.zst
    ```
+3. **Installeer hem:**
    ```bash
-   cd msi-center-linux
+   sudo pacman -U msi-center-linux-x86_64.pkg.tar.zst
    ```
-4. Bouw en installeer de app (zonder `sudo`). Heb je de koptelefoon, steek dan eerst de dongle erin: alleen dan wordt de equalizer klaargezet.
-   ```bash
-   ./install.sh
-   ```
-5. Installeer het systeemdeel. Dit geeft de app rechten en zet de opstart-service klaar:
-   ```bash
-   sudo ./system/install-system.sh
-   ```
-6. **Log uit en weer in.** Daarna staat **MSI Center** in het startmenu.
+4. **Herstart je computer één keer.** Daarna staat **MSI Center** in het startmenu.
 
-Wat er precies op je systeem komt, staat [hieronder](#wat-wordt-er-op-je-systeem-gezet).
-
-## Updaten
-
-Haal de nieuwe code op met `git pull` en start opnieuw `./install.sh`. Het script zegt het als je ook het systeemdeel opnieuw moet installeren.
+Het pakket regelt ook de rechten voor je account en de opstart-service. Wat er precies op je systeem komt, staat [hieronder](#wat-wordt-er-op-je-systeem-gezet). Updaten doe je door stap 2 en 3 te herhalen.
 
 ## Verwijderen
 
 ```bash
-./uninstall.sh
+sudo pacman -R msi-center-linux
 ```
 
-Dit haalt alles weg wat in de lijst hieronder staat en vraagt om je wachtwoord voor het systeemdeel.
-De driver en Rust blijven staan. Gebruik je ze nergens anders voor en wil je ze ook weg:
+De driver blijft staan. Je eigen instellingen blijven in `~/.config/msi-center`; die map mag je weggooien.
+
+## Zelf bouwen
+
+Je hebt `rust` en `git` nodig.
+
 ```bash
-sudo pacman -R msi-ec-dkms-git rust
+git clone https://github.com/kefke99/msi-center-linux.git
 ```
+```bash
+cd msi-center-linux
+```
+```bash
+./install.sh
+```
+```bash
+sudo ./system/install-system.sh
+```
+
+Log daarna uit en weer in. Updaten: `git pull` en opnieuw `./install.sh`. Verwijderen: `./uninstall.sh`. Doe dat ook voordat je overstapt op het pakket, want ze kunnen niet allebei geïnstalleerd zijn.
 
 ## Wat wordt er op je systeem gezet?
 
-**In je eigen map (zonder sudo):**
+**In je eigen map** (de eerste vier alleen als je zelf bouwt):
 - `~/.local/bin/msi-center`: de app
 - `~/.local/share/applications/msi-center.desktop`: het item in het startmenu
 - `~/.local/share/applications/msi-center-cycle-shift.desktop` en een regel in `~/.config/kglobalshortcutsrc`: de sneltoets Meta+Alt+M
 - `~/.local/share/icons/hicolor/scalable/apps/msi-center.svg`: het icoon
 - `~/.config/msi-center/settings`: je accentkleur, verlichting, EQ, eigen presets en profielen
 - `~/.config/msi-center/backup/`: de EQ die je vóór deze app had. `uninstall.sh` zet hem terug
-- `~/.config/pipewire/filter-chain.conf.d/msi-center-headset-eq.conf`: de equalizer, alleen als je de koptelefoon hebt. PipeWire laadt hem via de standaardservice `filter-chain`
+- `~/.config/pipewire/filter-chain.conf.d/msi-center-headset-eq.conf`: de equalizer, alleen als je de equalizer gebruikt. PipeWire laadt hem via de standaardservice `filter-chain`
 - `~/.config/autostart/msi-center.desktop`: alleen als je "Starten met het systeem" aanzet
 
-**Systeem (via `sudo ./system/install-system.sh`):**
+**Systeem:**
+
+Het pakket zet de bestanden hieronder in `/usr/lib` in plaats van `/etc` en `/usr/local/lib`, en de app in `/usr/bin`.
 - Groep `msi`, met jouw account als lid
 - `/etc/udev/rules.d/99-msi-center.rules`: geeft groep `msi` schrijfrecht op alleen de msi-ec-instellingen, de laadlimiet en de toetsenbordverlichting, plus leesrecht op het CPU-vermogen
 - `/etc/udev/rules.d/70-msi-center-headset.rules`: laat jou (zonder root) praten met alleen deze koptelefoon
@@ -192,7 +202,8 @@ Uit de terminal werkt het ook: `msi-center --cycle-shift` of `msi-center --shift
 ## Met dank aan
 
 - [msi-ec](https://github.com/BeardOverflow/msi-ec), de driver waar de laptopfuncties op draaien
-- [OpenRazer #2704](https://github.com/openrazer/openrazer/issues/2704), [batterywatch](https://github.com/itayavra/batterywatch), [razer-headset-linux](https://github.com/Godera3/razer-headset-linux), [Periphera](https://github.com/AUSSIEbattler96-AI/Periphera) en OpenRGB, voor het uitzoeken van de koptelefoon
+- [HeadsetControl](https://github.com/Sapd/HeadsetControl), voor alle andere koptelefoons
+- [OpenRazer #2704](https://github.com/openrazer/openrazer/issues/2704), [batterywatch](https://github.com/itayavra/batterywatch), [razer-headset-linux](https://github.com/Godera3/razer-headset-linux), [Periphera](https://github.com/AUSSIEbattler96-AI/Periphera) en OpenRGB, voor het uitzoeken van de Razer-koptelefoon
 - Gebouwd met hulp van [Claude Code](https://claude.com/claude-code)
 
 <a href="https://slint.dev"><img src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png" width="140" alt="Made with Slint"></a>
