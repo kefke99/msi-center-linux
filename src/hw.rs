@@ -1,6 +1,8 @@
 //! Instellingen lezen en schrijven via de msi-ec-driver en standaard sysfs.
 //! Er wordt nooit rechtstreeks naar EC-registers geschreven.
 
+use crate::lang::t;
+use crate::tf;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -18,9 +20,13 @@ pub fn read_num<T: std::str::FromStr>(p: impl AsRef<Path>) -> Option<T> {
 fn write(p: impl AsRef<Path>, v: &str) -> Result<(), String> {
     fs::write(p.as_ref(), v).map_err(|e| match e.kind() {
         std::io::ErrorKind::PermissionDenied => {
-            "Geen rechten. Is het systeemdeel geïnstalleerd en ben je opnieuw ingelogd?".to_string()
+            t(
+                "Geen rechten. Is het systeemdeel geïnstalleerd en ben je opnieuw ingelogd?",
+                "No permission. Is the system part installed, and did you log in again?",
+            )
+            .to_string()
         }
-        _ => format!("Mislukt: {e}"),
+        _ => tf!("Mislukt: {e}", "Failed: {e}"),
     })
 }
 
@@ -109,14 +115,14 @@ pub fn detect() -> Controls {
 
 pub fn set_shift(c: &Controls, mode: &str) -> Result<(), String> {
     if !c.shift_modes.iter().any(|m| m == mode) {
-        return Err(format!("Shift mode '{mode}' wordt niet ondersteund"));
+        return Err(tf!("Shift mode '{mode}' wordt niet ondersteund", "Shift mode '{mode}' is not supported"));
     }
     write(ec("shift_mode"), mode)
 }
 
 pub fn set_fan(c: &Controls, mode: &str) -> Result<(), String> {
     if !c.fan_modes.iter().any(|m| m == mode) {
-        return Err(format!("Fan mode '{mode}' wordt niet ondersteund"));
+        return Err(tf!("Fan mode '{mode}' wordt niet ondersteund", "Fan mode '{mode}' is not supported"));
     }
     write(ec("fan_mode"), mode)
 }
@@ -143,7 +149,7 @@ pub fn set_fn_swap(swapped: bool) -> Result<(), String> {
 
 pub fn set_charge_end(pct: i32) -> Result<(), String> {
     let pct = pct.clamp(50, 100);
-    let b = battery_dir().ok_or("Geen batterij gevonden")?;
+    let b = battery_dir().ok_or(t("Geen batterij gevonden", "No battery found"))?;
     write(b.join("charge_control_end_threshold"), &pct.to_string())
 }
 
@@ -163,7 +169,7 @@ pub fn has_program(name: &str) -> bool {
 /// Welke GPU stuurt het interne scherm aan? (alleen lezen)
 pub fn panel_gpu() -> String {
     let Ok(entries) = fs::read_dir("/sys/class/drm") else {
-        return "onbekend".into();
+        return t("onbekend", "unknown").into();
     };
     for e in entries.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
@@ -173,9 +179,9 @@ pub fn panel_gpu() -> String {
         let card = name.split('-').next().unwrap_or_default();
         return match read(format!("/sys/class/drm/{card}/device/vendor")).as_deref() {
             Some("0x10de") => "NVIDIA (dGPU via MUX)".into(),
-            Some("0x8086") => "Intel (hybride)".into(),
-            _ => "onbekend".into(),
+            Some("0x8086") => t("Intel (hybride)", "Intel (hybrid)").into(),
+            _ => t("onbekend", "unknown").into(),
         };
     }
-    "onbekend".into()
+    t("onbekend", "unknown").into()
 }

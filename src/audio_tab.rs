@@ -3,7 +3,8 @@
 use crate::eq::{self, Gains, Preset};
 use crate::headset::{self, Event, Status};
 use crate::lighting::{Effect, Light, RAZER_GREEN};
-use crate::{config, strings, AppWindow, Audio, Theme};
+use crate::lang::t;
+use crate::{config, strings, tf, AppWindow, Audio, Theme};
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::cell::{Cell, RefCell};
 use std::process::Command;
@@ -12,9 +13,17 @@ use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
 pub const PAGE: i32 = 5;
-const PROFILES: [&str; 3] = ["Gamen", "Werk", "Stil"];
+const PROFILES: usize = 3;
 const LOW_BATTERY: u8 = 15;
 const MAX_PRESETS: usize = 12;
+
+pub fn profile_name(i: usize) -> &'static str {
+    match i {
+        0 => t("Gamen", "Gaming"),
+        1 => t("Werk", "Work"),
+        _ => t("Stil", "Silent"),
+    }
+}
 
 type Toast = Rc<dyn Fn(String)>;
 
@@ -98,19 +107,19 @@ impl ProfileExtra {
     fn describe(&self) -> String {
         let mut v = Vec::new();
         if let Some(e) = &self.eq {
-            v.push(format!("EQ {e}"));
+            v.push(format!("EQ {}", eq::label(e)));
         }
         if let Some(l) = self.light {
             v.push(match l.effect {
-                Effect::Device => "verlichting standaard".to_string(),
-                Effect::Static => format!("vaste kleur #{:02X}{:02X}{:02X}", l.color[0], l.color[1], l.color[2]),
-                Effect::Breathe => "ademen".to_string(),
+                Effect::Device => t("verlichting standaard", "default lighting").to_string(),
+                Effect::Static => tf!("vaste kleur #{:02X}{:02X}{:02X}", "static #{:02X}{:02X}{:02X}", l.color[0], l.color[1], l.color[2]),
+                Effect::Breathe => t("ademen", "breathing").to_string(),
                 Effect::Spectrum => "spectrum".to_string(),
-                Effect::Wheel => "golf".to_string(),
-                Effect::Off => "verlichting uit".to_string(),
+                Effect::Wheel => t("golf", "wave").to_string(),
+                Effect::Off => t("verlichting uit", "lighting off").to_string(),
             });
         }
-        if v.is_empty() { "Verandert niets aan de koptelefoon".into() } else { v.join(" · ") }
+        if v.is_empty() { t("Verandert niets aan de koptelefoon", "Does not change the headset").into() } else { v.join(" · ") }
     }
 }
 
@@ -196,6 +205,7 @@ impl AudioTab {
         on!(on_set_sidetone, |t, v: bool| t.send(headset::Cmd::Sidetone(v)));
         on!(on_set_sidetone_level, |t, v: i32| t.send(headset::Cmd::SidetoneLevel(v as u8)));
         on!(on_set_sleep, |t, v: i32| t.send(headset::Cmd::Sleep(v as u8)));
+        on!(on_setup_eq, |t| t.setup_eq());
         on!(on_hw_eq_off, |t| t.send(headset::Cmd::HwEqOff));
         on!(on_make_default, |t| {
             let _ = t.audio.send(eq::Cmd::MakeDefault);
@@ -257,11 +267,9 @@ impl AudioTab {
         a.set_battery(s.battery.map_or(-1, i32::from));
         a.set_charging(s.charging);
         a.set_mic(match s.mic_muted {
-            None => "",
-            Some(true) => "Microfoon gedempt",
-            Some(false) => "Microfoon aan",
-        }
-        .into());
+            None => -1,
+            Some(muted) => muted as i32,
+        });
         a.set_has_sidetone(s.sidetone.is_some() && s.sidetone_level.is_some());
         a.set_sidetone(s.sidetone.unwrap_or(false));
         a.set_sidetone_level(s.sidetone_level.map_or(0, i32::from));
@@ -287,8 +295,8 @@ impl AudioTab {
             self.warned.set(false);
         } else if b <= LOW_BATTERY && !self.warned.replace(true) {
             let _ = Command::new("notify-send")
-                .args(["-a", "MSI Center", "-i", "audio-headphones", "Koptelefoon bijna leeg"])
-                .arg(format!("Nog {b} %. Tijd om op te laden."))
+                .args(["-a", "MSI Center", "-i", "audio-headphones", t("Koptelefoon bijna leeg", "Headset battery low")])
+                .arg(tf!("Nog {b} %. Tijd om op te laden.", "{b} % left. Time to charge."))
                 .spawn();
         }
     }
@@ -343,13 +351,15 @@ impl AudioTab {
         let a = u.global::<Audio>();
         a.set_eq_on(s.on);
         a.set_eq_preset(s.current.name.as_str().into());
+        a.set_eq_label(eq::label(&s.current.name).into());
+        a.set_eq_labels(strings(&eq::builtins().iter().map(|p| eq::label(&p.name).to_string()).collect::<Vec<_>>()));
         a.set_eq_user(strings(&s.user.iter().map(|p| p.name.clone()).collect::<Vec<_>>()));
         a.set_eq_rev(a.get_eq_rev().wrapping_add(1));
     }
 
     fn show_profiles(&self) {
         let Some(u) = self.ui.upgrade() else { return };
-        let v: Vec<String> = (0..PROFILES.len()).map(|i| ProfileExtra::load(i).describe()).collect();
+        let v: Vec<String> = (0..PROFILES).map(|i| ProfileExtra::load(i).describe()).collect();
         u.global::<Audio>().set_profiles(strings(&v));
     }
 
@@ -382,6 +392,40 @@ impl AudioTab {
             self.saved(config::set("eq_current", &current.to_text()));
             self.saved(config::set("eq_on", if on { "1" } else { "0" }));
         }
+    }
+
+    /// Knop "Stel in": schrijft het EQ-bestand en zet het PipeWire-filter aan.
+    fn setup_eq(&self) {
+        let (current, on) = {
+            let s = self.state.borrow();
+            (s.current.clone(), s.on)
+        };
+        if let Err(e) = eq::write_conf(&current, on) {
+            (self.toast)(e);
+            return;
+        }
+        std::thread::spawn(|| {
+            let ok = eq::activate();
+            with_tab(move |tab| {
+                let Some(u) = tab.ui.upgrade() else { return };
+                let a = u.global::<Audio>();
+                a.set_eq_installed(true);
+                // Niet twee equalizers over elkaar.
+                if !matches!(a.get_hw_eq().as_str(), "" | "Custom") {
+                    tab.send(headset::Cmd::HwEqOff);
+                }
+                let _ = tab.audio.send(eq::Cmd::Refresh);
+                (tab.toast)(
+                    if ok { t("Equalizer ingesteld", "Equalizer is ready") } else { t("Het PipeWire-filter kon niet worden gestart", "Could not start the PipeWire filter") }
+                        .into(),
+                );
+            });
+        });
+    }
+
+    pub fn language_changed(&self) {
+        self.show_eq();
+        self.show_profiles();
     }
 
     fn set_gain(&self, i: usize, v: i32, save: bool) {
@@ -422,8 +466,8 @@ impl AudioTab {
         if n.is_empty() {
             return None;
         }
-        if self.find_preset(&n).is_some() {
-            (self.toast)(format!("Er is al een preset \"{n}\""));
+        if self.find_preset(&n).is_some() || eq::builtins().iter().any(|p| eq::label(&p.name) == n) {
+            (self.toast)(tf!("Er is al een preset \"{n}\"", "There is already a preset \"{n}\""));
             return None;
         }
         Some(n)
@@ -437,7 +481,7 @@ impl AudioTab {
     fn save_preset(&self, name: &str) {
         let Some(n) = self.clean_name(name) else { return };
         if self.state.borrow().user.len() >= MAX_PRESETS {
-            (self.toast)(format!("Je kunt {MAX_PRESETS} eigen presets bewaren. Verwijder er eerst een."));
+            (self.toast)(tf!("Je kunt {MAX_PRESETS} eigen presets bewaren. Verwijder er eerst een.", "You can keep {MAX_PRESETS} presets. Delete one first."));
             return;
         }
         {
@@ -448,7 +492,7 @@ impl AudioTab {
         }
         self.save_user();
         self.eq_changed(true);
-        (self.toast)(format!("Preset \"{n}\" opgeslagen"));
+        (self.toast)(tf!("Preset \"{n}\" opgeslagen", "Preset \"{n}\" saved"));
     }
 
     fn rename_preset(&self, from: &str, to: &str) {
@@ -465,7 +509,7 @@ impl AudioTab {
             }
         }
         // Profielen verwijzen naar de naam.
-        for i in 0..PROFILES.len() {
+        for i in 0..PROFILES {
             let mut x = ProfileExtra::load(i);
             if x.eq.as_deref() == Some(from) {
                 x.eq = Some(n.clone());
@@ -485,7 +529,7 @@ impl AudioTab {
                 s.current.name.clear(); // de klank blijft, alleen de naam is weg
             }
         }
-        for i in 0..PROFILES.len() {
+        for i in 0..PROFILES {
             let mut x = ProfileExtra::load(i);
             if x.eq.as_deref() == Some(name) {
                 x.eq = None;
@@ -495,7 +539,7 @@ impl AudioTab {
         self.save_user();
         self.eq_changed(true);
         self.show_profiles();
-        (self.toast)(format!("Preset \"{name}\" verwijderd"));
+        (self.toast)(tf!("Preset \"{name}\" verwijderd", "Preset \"{name}\" deleted"));
     }
 
     // ---------- Profielen ----------
@@ -511,13 +555,16 @@ impl AudioTab {
     }
 
     fn store_profile(&self, i: usize, clear: bool) {
-        let Some(name) = PROFILES.get(i) else { return };
+        if i >= PROFILES {
+            return;
+        }
+        let name = profile_name(i);
         let x = if clear {
             ProfileExtra::default()
         } else {
             let s = self.state.borrow();
             if s.current.name.is_empty() {
-                (self.toast)("Je EQ is aangepast. Sla hem eerst op als preset (Audio-tab).".into());
+                (self.toast)(t("Je EQ is aangepast. Sla hem eerst op als preset (Audio-tab).", "Your EQ was changed. Save it as a preset first (Audio tab).").into());
                 return;
             }
             ProfileExtra { eq: Some(s.current.name.clone()), light: Some(s.light) }
@@ -525,15 +572,26 @@ impl AudioTab {
         self.saved(config::set(&format!("profile{i}"), &x.to_text()));
         self.show_profiles();
         (self.toast)(if clear {
-            format!("{name} verandert niets meer aan de koptelefoon")
+            tf!("{name} verandert niets meer aan de koptelefoon", "{name} no longer changes the headset")
         } else {
-            format!("Huidige EQ en verlichting bewaard bij {name}")
+            tf!("Huidige EQ en verlichting bewaard bij {name}", "Current EQ and lighting saved with {name}")
         });
     }
 
     pub fn shutdown(&self) {
         if let Some(mut h) = self.headset.borrow_mut().take() {
             h.quit();
+        }
+    }
+}
+
+/// `msi-center --eq-remove`: haalt de equalizer weg (voor het verwijderen van het pakket).
+pub fn remove_eq() -> i32 {
+    match eq::remove() {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("{e}");
+            1
         }
     }
 }

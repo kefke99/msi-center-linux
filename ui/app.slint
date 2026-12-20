@@ -1,4 +1,4 @@
-// MSI Center voor CachyOS - de interface.
+// MSI Center voor Linux - de interface.
 // Donker, rustig, één accentkleur. Uitleg staat in de hint-regel onderaan (hover over ?).
 
 export global Theme {
@@ -11,6 +11,12 @@ export global Theme {
     out property <color> fg: #f2f2f4;
     out property <color> dim: #8b8b95;
     out property <color> warn: #f5a524;
+}
+
+// Beide talen staan naast elkaar: Lang.t("Nederlands", "English")
+export global Lang {
+    in property <bool> english;
+    public pure function t(nl: string, en: string) -> string { return root.english ? en : nl; }
 }
 
 export global Hint {
@@ -272,7 +278,8 @@ export global Audio {
     in property <bool> link;
     in property <int> battery: -1;
     in property <bool> charging;
-    in property <string> mic;
+    // -1 = onbekend, 0 = aan, 1 = gedempt
+    in property <int> mic: -1;
     in property <bool> has-sidetone;
     in property <bool> sidetone;
     in property <int> sidetone-level;
@@ -292,8 +299,11 @@ export global Audio {
     in property <bool> eq-running: true;
     in property <bool> eq-on;
     in property <[int]> eq-gains;
+    // eq-preset(s) zijn de vaste namen; eq-label(s) is wat je ziet in de gekozen taal.
     in property <string> eq-preset;
+    in property <string> eq-label;
     in property <[string]> eq-presets;
+    in property <[string]> eq-labels;
     in property <[string]> eq-user;
     in-out property <int> eq-rev;
     in property <[string]> profiles;
@@ -313,6 +323,7 @@ export global Audio {
     callback set-sidetone-level(int);
     callback set-sleep(int);
     callback hw-eq-off();
+    callback setup-eq();
     callback make-default();
     callback set-volume(int);
     callback store-profile(int);
@@ -480,7 +491,7 @@ component NameField inherits HorizontalLayout {
         clip: true;
         if input.text == "" : Text {
             x: 10px;
-            text: "Naam van de preset";
+            text: Lang.t("Naam van de preset", "Preset name");
             color: Theme.dim;
             font-size: 13px;
         }
@@ -499,8 +510,8 @@ component NameField inherits HorizontalLayout {
             }
         }
     }
-    Chip { text: "Opslaan"; selected: true; clicked => { root.accepted(input.text); } }
-    Chip { text: "Annuleer"; clicked => { root.cancelled(); } }
+    Chip { text: Lang.t("Opslaan", "Save"); selected: true; clicked => { root.accepted(input.text); } }
+    Chip { text: Lang.t("Annuleer", "Cancel"); clicked => { root.cancelled(); } }
 }
 
 component HeadsetCard inherits Card {
@@ -524,10 +535,10 @@ component HeadsetCard inherits Card {
                 spacing: 3px;
                 Text { text: "Razer Barracuda X Chroma"; color: Audio.link ? Theme.fg : Theme.dim; font-size: 16px; font-weight: 600; }
                 Text {
-                    text: Audio.link ? "Verbonden via 2.4 GHz" + (Audio.mic != "" ? " · " + Audio.mic : "")
-                        : Audio.dongle && !Audio.access ? "Nog geen toegang: installeer het systeemdeel (zie README)"
-                        : Audio.dongle ? "Koptelefoon niet verbonden (uit of op Bluetooth)"
-                        : "Koptelefoon niet verbonden";
+                    text: Audio.link ? Lang.t("Verbonden via 2.4 GHz", "Connected via 2.4 GHz") + (Audio.mic < 0 ? "" : " · " + (Audio.mic == 1 ? Lang.t("Microfoon gedempt", "Microphone muted") : Lang.t("Microfoon aan", "Microphone on")))
+                        : Audio.dongle && !Audio.access ? Lang.t("Nog geen toegang: installeer het systeemdeel (zie README)", "No access yet: install the system part (see README)")
+                        : Audio.dongle ? Lang.t("Koptelefoon niet verbonden (uit of op Bluetooth)", "Headset not connected (off or on Bluetooth)")
+                        : Lang.t("Koptelefoon niet verbonden", "Headset not connected");
                     color: Theme.dim;
                     font-size: 12px;
                     wrap: word-wrap;
@@ -543,7 +554,7 @@ component HeadsetCard inherits Card {
                     font-weight: 600;
                     horizontal-alignment: right;
                 }
-                Text { text: Audio.charging ? "Laadt op" : "Batterij"; color: Theme.dim; font-size: 11px; horizontal-alignment: right; }
+                Text { text: Audio.charging ? Lang.t("Laadt op", "Charging") : Lang.t("Batterij", "Battery"); color: Theme.dim; font-size: 11px; horizontal-alignment: right; }
             }
         }
         if Audio.has-sink : HorizontalLayout {
@@ -558,7 +569,7 @@ component HeadsetCard inherits Card {
             if !Audio.is-default : VerticalLayout {
                 alignment: center;
                 Chip {
-                    text: "Als standaard instellen";
+                    text: Lang.t("Als standaard instellen", "Set as default");
                     clicked => { Audio.make-default(); }
                 }
             }
@@ -580,12 +591,12 @@ component LightPage inherits Card {
         }
         GridLayout {
             spacing: 8px;
-            Chip { row: 0; col: 0; base: 130px; text: "Vaste kleur"; selected: Audio.effect == "static"; clicked => { Audio.set-effect("static"); } }
-            Chip { row: 0; col: 1; base: 130px; text: "Ademen"; selected: Audio.effect == "breathe"; clicked => { Audio.set-effect("breathe"); } }
+            Chip { row: 0; col: 0; base: 130px; text: Lang.t("Vaste kleur", "Static"); selected: Audio.effect == "static"; clicked => { Audio.set-effect("static"); } }
+            Chip { row: 0; col: 1; base: 130px; text: Lang.t("Ademen", "Breathing"); selected: Audio.effect == "breathe"; clicked => { Audio.set-effect("breathe"); } }
             Chip { row: 0; col: 2; base: 130px; text: "Spectrum"; selected: Audio.effect == "spectrum"; clicked => { Audio.set-effect("spectrum"); } }
-            Chip { row: 1; col: 0; base: 130px; text: "Golf"; selected: Audio.effect == "wheel"; clicked => { Audio.set-effect("wheel"); } }
-            Chip { row: 1; col: 1; base: 130px; text: "Uit"; selected: Audio.effect == "off"; clicked => { Audio.set-effect("off"); } }
-            Chip { row: 1; col: 2; base: 130px; text: "Koptelefoon zelf"; selected: Audio.effect == "device"; clicked => { Audio.set-effect("device"); } }
+            Chip { row: 1; col: 0; base: 130px; text: Lang.t("Golf", "Wave"); selected: Audio.effect == "wheel"; clicked => { Audio.set-effect("wheel"); } }
+            Chip { row: 1; col: 1; base: 130px; text: Lang.t("Uit", "Off"); selected: Audio.effect == "off"; clicked => { Audio.set-effect("off"); } }
+            Chip { row: 1; col: 2; base: 130px; text: Lang.t("Koptelefoon zelf", "Headset default"); selected: Audio.effect == "device"; clicked => { Audio.set-effect("device"); } }
         }
         if root.has-color : VerticalLayout {
             spacing: 10px;
@@ -609,11 +620,11 @@ component LightPage inherits Card {
                 Rectangle { horizontal-stretch: 1; }
                 Chip {
                     horizontal-stretch: 0;
-                    text: "Zelfde als de app";
+                    text: Lang.t("Zelfde als de app", "Match the app");
                     clicked => { Audio.accent-color(); }
                 }
             }
-            SectionTitle { text: "Eigen kleur: tint en verzadiging"; }
+            SectionTitle { text: Lang.t("Eigen kleur: tint en verzadiging", "Custom colour: hue and saturation"); }
             ColorBar {
                 fill: @linear-gradient(90deg, #f00 0%, #ff0 16.6%, #0f0 33.3%, #0ff 50%, #00f 66.6%, #f0f 83.3%, #f00 100%);
                 value: root.tone.hue / 360;
@@ -627,7 +638,7 @@ component LightPage inherits Card {
         }
         if Audio.effect != "device" && Audio.effect != "off" : HorizontalLayout {
             spacing: 12px;
-            Text { text: "Helderheid"; color: Theme.dim; font-size: 12px; vertical-alignment: center; }
+            Text { text: Lang.t("Helderheid", "Brightness"); color: Theme.dim; font-size: 12px; vertical-alignment: center; }
             Slider {
                 horizontal-stretch: 1;
                 minimum: 5;
@@ -638,9 +649,9 @@ component LightPage inherits Card {
             Text { text: Audio.brightness + " %"; width: 40px; color: Theme.fg; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; }
         }
         Text {
-            text: Audio.effect == "device" ? "De koptelefoon regelt zijn verlichting zelf."
-                : Audio.effect == "off" || Audio.effect == "static" ? "Blijft staan als je de app sluit."
-                : "Beweegt zolang de app open is. Daarna zie je de vaste kleur.";
+            text: Audio.effect == "device" ? Lang.t("De koptelefoon regelt zijn verlichting zelf.", "The headset controls its own lighting.")
+                : Audio.effect == "off" || Audio.effect == "static" ? Lang.t("Blijft staan als je de app sluit.", "Stays on when you close the app.")
+                : Lang.t("Beweegt zolang de app open is. Daarna zie je de vaste kleur.", "Animates while the app is open. After that you see the static colour.");
             color: Theme.dim;
             font-size: 11px;
         }
@@ -655,22 +666,23 @@ component EqPage inherits Card {
         spacing: 12px;
         Row {
             label: "Equalizer";
-            sub: !Audio.eq-installed ? "Nog niet geïnstalleerd: start ./install.sh"
-                : !Audio.eq-running ? "Het PipeWire-filter draait niet"
-                : !Audio.has-sink ? "Gaat vanzelf aan zodra de koptelefoon er is"
-                : !Audio.is-default ? "Werkt alleen op de koptelefoon, niet op de speakers"
-                : Audio.eq-preset != "" ? Audio.eq-preset : "Aangepast";
-            tip: "Zet hem uit en aan om het verschil te horen. Dubbelklik op een schuif voor 0.";
-            Toggle {
+            sub: !Audio.eq-installed ? Lang.t("Nog niet ingesteld", "Not set up yet")
+                : !Audio.eq-running ? Lang.t("Het PipeWire-filter draait niet", "The PipeWire filter is not running")
+                : !Audio.has-sink ? Lang.t("Gaat vanzelf aan zodra de koptelefoon er is", "Turns on by itself when the headset is connected")
+                : !Audio.is-default ? Lang.t("Werkt alleen op de koptelefoon, niet op de speakers", "Only works on the headset, not on the speakers")
+                : Audio.eq-preset != "" ? Audio.eq-label : Lang.t("Aangepast", "Custom");
+            tip: Lang.t("Zet hem uit en aan om het verschil te horen. Dubbelklik op een schuif voor 0.", "Turn it off and on to hear the difference. Double-click a slider for 0.");
+            if !Audio.eq-installed : Chip { text: Lang.t("Stel in", "Set up"); clicked => { Audio.setup-eq(); } }
+            if Audio.eq-installed : Toggle {
                 on: Audio.eq-on;
                 toggled(v) => { Audio.set-eq-on(v); }
             }
         }
         if Audio.hw-eq != "" && Audio.eq-installed : Row {
-            label: "In de koptelefoon staat ook een EQ aan";
-            sub: "Stand " + Audio.hw-eq + ". Samen met deze EQ klinkt het dubbel.";
+            label: Lang.t("In de koptelefoon staat ook een EQ aan", "The headset's own EQ is also on");
+            sub: Lang.t("Stand ", "Preset ") + Audio.hw-eq + Lang.t(". Samen met deze EQ klinkt het dubbel.", ". Together with this EQ the effect is doubled.");
             sub-color: Theme.warn;
-            if Audio.hw-eq != "Custom" : Chip { text: "Zet uit"; clicked => { Audio.hw-eq-off(); } }
+            if Audio.hw-eq != "Custom" : Chip { text: Lang.t("Zet uit", "Turn off"); clicked => { Audio.hw-eq-off(); } }
         }
         area := Rectangle {
             height: 156px;
@@ -730,12 +742,12 @@ component EqPage inherits Card {
                 row: floor(i / 3);
                 col: mod(i, 3);
                 base: 130px;
-                text: n;
+                text: Audio.eq-labels[i];
                 selected: Audio.eq-preset == n;
                 clicked => { Audio.choose-preset(n); }
             }
         }
-        if Audio.eq-user.length > 0 : SectionTitle { text: "Eigen presets"; }
+        if Audio.eq-user.length > 0 : SectionTitle { text: Lang.t("Eigen presets", "Your presets"); }
         for n in Audio.eq-user : HorizontalLayout {
             spacing: 8px;
             if root.naming != n : Chip {
@@ -744,8 +756,8 @@ component EqPage inherits Card {
                 selected: Audio.eq-preset == n;
                 clicked => { Audio.choose-preset(n); }
             }
-            if root.naming != n : Chip { text: "Hernoem"; clicked => { root.naming = n; } }
-            if root.naming != n : Chip { text: "Verwijder"; clicked => { Audio.delete-preset(n); } }
+            if root.naming != n : Chip { text: Lang.t("Hernoem", "Rename"); clicked => { root.naming = n; } }
+            if root.naming != n : Chip { text: Lang.t("Verwijder", "Delete"); clicked => { Audio.delete-preset(n); } }
             if root.naming == n : NameField {
                 initial: n;
                 accepted(t) => { root.naming = ""; Audio.rename-preset(n, t); }
@@ -758,7 +770,7 @@ component EqPage inherits Card {
         }
         if root.naming != "+" : HorizontalLayout {
             spacing: 8px;
-            Chip { text: "Opslaan als preset…"; clicked => { root.naming = "+"; } }
+            Chip { text: Lang.t("Opslaan als preset…", "Save as preset…"); clicked => { root.naming = "+"; } }
             Chip { text: "Reset"; clicked => { Audio.choose-preset("Plat"); } }
         }
     }
@@ -769,13 +781,13 @@ component MorePage inherits Card {
         padding: 16px;
         spacing: 16px;
         if !Audio.has-sidetone && Audio.sleep < 0 : Text {
-            text: "Zet de koptelefoon aan om dit te gebruiken.";
+            text: Lang.t("Zet de koptelefoon aan om dit te gebruiken.", "Turn on the headset to use this.");
             color: Theme.dim;
         }
         if Audio.has-sidetone : Row {
             label: "Sidetone";
-            sub: Audio.sidetone ? "Je hoort je eigen stem" : "Uit";
-            tip: "Je hoort jezelf praten in de koptelefoon. De koptelefoon onthoudt dit zelf.";
+            sub: Audio.sidetone ? Lang.t("Je hoort je eigen stem", "You hear your own voice") : Lang.t("Uit", "Off");
+            tip: Lang.t("Je hoort jezelf praten in de koptelefoon. De koptelefoon onthoudt dit zelf.", "You hear yourself talk in the headset. The headset remembers this itself.");
             Toggle {
                 on: Audio.sidetone;
                 toggled(v) => { Audio.set-sidetone(v); }
@@ -783,7 +795,7 @@ component MorePage inherits Card {
         }
         if Audio.has-sidetone && Audio.sidetone : HorizontalLayout {
             spacing: 12px;
-            Text { text: "Niveau"; color: Theme.dim; font-size: 12px; vertical-alignment: center; }
+            Text { text: Lang.t("Niveau", "Level"); color: Theme.dim; font-size: 12px; vertical-alignment: center; }
             Slider {
                 horizontal-stretch: 1;
                 maximum: 15;
@@ -795,15 +807,15 @@ component MorePage inherits Card {
         if Audio.sleep >= 0 : VerticalLayout {
             spacing: 10px;
             Row {
-                label: "Automatisch uitschakelen";
-                sub: Audio.sleep == 0 ? "Blijft altijd aan" : "Na " + Audio.sleep + " minuten zonder gebruik";
-                tip: "Spaart de batterij van de koptelefoon. Met sidetone aan gaat hij niet vanzelf uit.";
+                label: Lang.t("Automatisch uitschakelen", "Automatic power-off");
+                sub: Audio.sleep == 0 ? Lang.t("Blijft altijd aan", "Always stays on") : Lang.t("Na ", "After ") + Audio.sleep + Lang.t(" minuten zonder gebruik", " minutes without use");
+                tip: Lang.t("Spaart de batterij van de koptelefoon. Met sidetone aan gaat hij niet vanzelf uit.", "Saves the headset battery. It does not turn off by itself while sidetone is on.");
             }
             HorizontalLayout {
                 spacing: 8px;
                 for m in [15, 30, 0] : Chip {
                     base: 130px;
-                    text: m == 0 ? "Nooit" : m + " minuten";
+                    text: m == 0 ? Lang.t("Nooit", "Never") : m + Lang.t(" minuten", " minutes");
                     selected: Audio.sleep == m;
                     clicked => { Audio.set-sleep(m); }
                 }
@@ -825,8 +837,8 @@ component AudioPage inherits Flickable {
         HorizontalLayout {
             spacing: 8px;
             Chip { base: 130px; text: "Equalizer"; selected: root.section == 0; clicked => { root.section = 0; } }
-            Chip { base: 130px; text: "Verlichting"; selected: root.section == 1; clicked => { root.section = 1; } }
-            Chip { base: 130px; text: "Overig"; selected: root.section == 2; clicked => { root.section = 2; } }
+            Chip { base: 130px; text: Lang.t("Verlichting", "Lighting"); selected: root.section == 1; clicked => { root.section = 1; } }
+            Chip { base: 130px; text: Lang.t("Overig", "Other"); selected: root.section == 2; clicked => { root.section = 2; } }
         }
         if root.section == 0 : EqPage { }
         if root.section == 1 : LightPage { }
@@ -907,6 +919,7 @@ export component AppWindow inherits Window {
     callback set-kbd(int);
     callback set-gpu-mode(string);
     callback set-accent(color);
+    callback set-language(bool);
     callback set-autostart(bool);
     callback set-restore(bool);
     callback apply-profile(int);
@@ -915,13 +928,13 @@ export component AppWindow inherits Window {
         return m == "eco" ? "Eco" : m == "comfort" ? "Comfort" : m == "sport" ? "Sport" : m == "turbo" ? "Turbo" : m;
     }
     pure function shift-sub(m: string) -> string {
-        return m == "eco" ? "Zuinig, stil" : m == "comfort" ? "Gebalanceerd" : m == "sport" ? "Snel" : m == "turbo" ? "Maximaal" : "";
+        return m == "eco" ? Lang.t("Zuinig, stil", "Efficient, quiet") : m == "comfort" ? Lang.t("Gebalanceerd", "Balanced") : m == "sport" ? Lang.t("Snel", "Fast") : m == "turbo" ? Lang.t("Maximaal", "Maximum") : "";
     }
     pure function fan-title(m: string) -> string {
         return m == "auto" ? "Auto" : m == "silent" ? "Silent" : m == "basic" ? "Basic" : m == "advanced" ? "Advanced" : m;
     }
     pure function fan-sub(m: string) -> string {
-        return m == "auto" ? "Automatisch" : m == "silent" ? "Stiller, warmer" : m == "basic" ? "Vast toerental" : m == "advanced" ? "Curve uit de EC" : "";
+        return m == "auto" ? Lang.t("Automatisch", "Automatic") : m == "silent" ? Lang.t("Stiller, warmer", "Quieter, warmer") : m == "basic" ? Lang.t("Vast toerental", "Fixed speed") : m == "advanced" ? Lang.t("Curve uit de EC", "Curve from the EC") : "";
     }
 
     HorizontalLayout {
@@ -950,25 +963,25 @@ export component AppWindow inherits Window {
                 Rectangle { height: 8px; }
                 NavButton {
                     icon: "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z";
-                    tip: "Overzicht";
+                    tip: Lang.t("Overzicht", "Overview");
                     active: root.page == 0;
                     clicked => { root.page = 0; }
                 }
                 NavButton {
                     icon: "M13 2 L4 14 H11 L10 22 L20 10 H13 Z";
-                    tip: "Prestaties";
+                    tip: Lang.t("Prestaties", "Performance");
                     active: root.page == 1;
                     clicked => { root.page = 1; }
                 }
                 NavButton {
                     icon: "M3 7 H18 V17 H3 Z M20.5 10 V14 M6 10 V14 M9.5 10 V14";
-                    tip: "Batterij";
+                    tip: Lang.t("Batterij", "Battery");
                     active: root.page == 2;
                     clicked => { root.page = 2; }
                 }
                 NavButton {
                     icon: "M3 6 H21 V18 H3 Z M6 9.5 H7 M9.5 9.5 H10.5 M13 9.5 H14 M16.5 9.5 H17.5 M8 14.5 H16";
-                    tip: "Systeem";
+                    tip: Lang.t("Systeem", "System");
                     active: root.page == 3;
                     clicked => { root.page = 3; }
                 }
@@ -980,7 +993,7 @@ export component AppWindow inherits Window {
                 }
                 NavButton {
                     icon: "M4 6 H20 M4 12 H20 M4 18 H20 M9 4 V8 M15 10 V14 M7 16 V20";
-                    tip: "Instellingen";
+                    tip: Lang.t("Instellingen", "Settings");
                     active: root.page == 4;
                     clicked => { root.page = 4; }
                 }
@@ -993,7 +1006,7 @@ export component AppWindow inherits Window {
             spacing: 12px;
 
             Text {
-                text: root.page == 0 ? "Overzicht" : root.page == 1 ? "Prestaties" : root.page == 2 ? "Batterij" : root.page == 3 ? "Systeem" : root.page == 5 ? "Audio" : "Instellingen";
+                text: root.page == 0 ? Lang.t("Overzicht", "Overview") : root.page == 1 ? Lang.t("Prestaties", "Performance") : root.page == 2 ? Lang.t("Batterij", "Battery") : root.page == 3 ? Lang.t("Systeem", "System") : root.page == 5 ? "Audio" : Lang.t("Instellingen", "Settings");
                 font-size: 22px;
                 font-weight: 700;
                 color: Theme.fg;
@@ -1004,7 +1017,7 @@ export component AppWindow inherits Window {
                 VerticalLayout {
                     padding: 16px;
                     Text {
-                        text: "De msi-ec-driver is niet gevonden. Installeer msi-ec-dkms-git en herstart (zie README).";
+                        text: Lang.t("De msi-ec-driver is niet gevonden. Installeer msi-ec-dkms-git en herstart (zie README).", "The msi-ec driver was not found. Install msi-ec-dkms-git and reboot (see README).");
                         color: Theme.warn;
                         wrap: word-wrap;
                     }
@@ -1045,7 +1058,7 @@ export component AppWindow inherits Window {
                     spacing: 10px;
                     Stat {
                         horizontal-stretch: 1;
-                        title: "Geheugen";
+                        title: Lang.t("Geheugen", "Memory");
                         big: root.ram-big;
                         line: root.ram-line;
                         spark: root.ram-spark;
@@ -1058,7 +1071,7 @@ export component AppWindow inherits Window {
                     }
                 }
                 Stat {
-                    title: "Batterij";
+                    title: Lang.t("Batterij", "Battery");
                     big: root.bat-big;
                     line: root.bat-line;
                     Text { text: root.bat-health; color: Theme.dim; font-size: 12px; }
@@ -1067,13 +1080,13 @@ export component AppWindow inherits Window {
                     spacing: 10px;
                     Stat {
                         horizontal-stretch: 1;
-                        title: "Schijf";
+                        title: Lang.t("Schijf", "Disk");
                         big: root.disk-big;
                         line: root.disk-line;
                     }
                     Stat {
                         horizontal-stretch: 1;
-                        title: "Netwerk";
+                        title: Lang.t("Netwerk", "Network");
                         big: root.net-big;
                         line: root.net-line;
                         spark: root.net-spark;
@@ -1091,7 +1104,7 @@ export component AppWindow inherits Window {
                         spacing: 10px;
                         SectionTitle {
                             text: "Shift mode";
-                            tip: "Bepaalt hoeveel vermogen CPU en GPU mogen gebruiken. Turbo = snelst, maar warmer en luider.";
+                            tip: Lang.t("Bepaalt hoeveel vermogen CPU en GPU mogen gebruiken. Turbo = snelst, maar warmer en luider.", "Sets how much power the CPU and GPU may use. Turbo = fastest, but warmer and louder.");
                         }
                         HorizontalLayout {
                             spacing: 8px;
@@ -1110,7 +1123,7 @@ export component AppWindow inherits Window {
                         spacing: 10px;
                         SectionTitle {
                             text: "Fan mode";
-                            tip: "Advanced gebruikt de fancurve die in de EC is opgeslagen (ooit ingesteld in MSI Center op Windows). Die kennen we niet, dus het geluid kan anders zijn dan je verwacht.";
+                            tip: Lang.t("Advanced gebruikt de fancurve die in de EC is opgeslagen (ooit ingesteld in MSI Center op Windows). Die kennen we niet, dus het geluid kan anders zijn dan je verwacht.", "Advanced uses the fan curve stored in the EC (set at some point in MSI Center on Windows). We don't know that curve, so the noise may differ from what you expect.");
                         }
                         HorizontalLayout {
                             spacing: 8px;
@@ -1128,9 +1141,9 @@ export component AppWindow inherits Window {
                         padding: 16px;
                         Row {
                             label: "Cooler Boost";
-                            sub: "Alle fans op maximum. Dit is luid.";
+                            sub: Lang.t("Alle fans op maximum. Dit is luid.", "All fans at maximum. This is loud.");
                             sub-color: root.cooler ? Theme.warn : Theme.dim;
-                            tip: "Handig bij zware games of als de laptop erg warm wordt. Zet hem weer uit als het niet meer nodig is.";
+                            tip: Lang.t("Handig bij zware games of als de laptop erg warm wordt. Zet hem weer uit als het niet meer nodig is.", "Useful for heavy games or when the laptop gets very hot. Turn it off again when you no longer need it.");
                             Toggle {
                                 on: root.cooler;
                                 toggled(v) => { root.set-cooler(v); }
@@ -1143,31 +1156,31 @@ export component AppWindow inherits Window {
                         padding: 16px;
                         spacing: 10px;
                         SectionTitle {
-                            text: "GPU-modus";
-                            tip: "Alleen Intel schakelt de NVIDIA-kaart helemaal uit (zuinigst, maar geen gamen op de RTX). Alleen-NVIDIA gaat via de MUX-optie in het BIOS. Na wisselen moet je herstarten.";
+                            text: Lang.t("GPU-modus", "GPU mode");
+                            tip: Lang.t("Alleen Intel schakelt de NVIDIA-kaart helemaal uit (zuinigst, maar geen gamen op de RTX). Alleen-NVIDIA gaat via de MUX-optie in het BIOS. Na wisselen moet je herstarten.", "Intel only turns the NVIDIA GPU off completely (most efficient, but no gaming on it). NVIDIA only is set with the MUX option in the BIOS. Reboot after switching.");
                         }
                         Text {
-                            text: "Scherm loopt nu via: " + root.gpu-panel;
+                            text: Lang.t("Scherm loopt nu via: ", "The display now runs on: ") + root.gpu-panel;
                             color: Theme.fg;
                             font-size: 13px;
                         }
                         if root.gpu-switch : HorizontalLayout {
                             spacing: 8px;
                             ChoiceTile {
-                                title: "Alleen Intel";
-                                sub: "Zuinigst";
+                                title: Lang.t("Alleen Intel", "Intel only");
+                                sub: Lang.t("Zuinigst", "Most efficient");
                                 selected: root.gpu-mode == "integrated";
                                 clicked => { root.set-gpu-mode("integrated"); }
                             }
                             ChoiceTile {
-                                title: "Hybride";
-                                sub: "NVIDIA op afroep";
+                                title: Lang.t("Hybride", "Hybrid");
+                                sub: Lang.t("NVIDIA op afroep", "NVIDIA on demand");
                                 selected: root.gpu-mode == "hybrid";
                                 clicked => { root.set-gpu-mode("hybrid"); }
                             }
                         }
                         if !root.gpu-switch : Text {
-                            text: "Om te wisselen is envycontrol nodig (zie README).";
+                            text: Lang.t("Om te wisselen is envycontrol nodig (zie README).", "Switching requires envycontrol (see README).");
                             color: Theme.dim;
                             font-size: 12px;
                             wrap: word-wrap;
@@ -1181,7 +1194,7 @@ export component AppWindow inherits Window {
                 vertical-stretch: 0;
                 spacing: 12px;
                 Stat {
-                    title: "Batterij";
+                    title: Lang.t("Batterij", "Battery");
                     big: root.bat-big;
                     line: root.bat-line;
                     Text { text: root.bat-health; color: Theme.dim; font-size: 12px; }
@@ -1192,10 +1205,10 @@ export component AppWindow inherits Window {
                         spacing: 12px;
                         HorizontalLayout {
                             spacing: 6px;
-                            Text { text: "Laadlimiet"; color: Theme.dim; font-size: 12px; vertical-alignment: center; }
+                            Text { text: Lang.t("Laadlimiet", "Charge limit"); color: Theme.dim; font-size: 12px; vertical-alignment: center; }
                             VerticalLayout {
                                 alignment: center;
-                                Info { text: "Een lagere limiet laat je batterij langer meegaan. 60 % als de laptop bijna altijd aan de lader hangt."; }
+                                Info { text: Lang.t("Een lagere limiet laat je batterij langer meegaan. 60 % als de laptop bijna altijd aan de lader hangt.", "A lower limit makes your battery last longer. Use 60 % if the laptop is almost always plugged in."); }
                             }
                             Rectangle { horizontal-stretch: 1; }
                             Text { text: root.charge + " %"; color: Theme.fg; font-size: 16px; font-weight: 600; vertical-alignment: center; }
@@ -1204,19 +1217,19 @@ export component AppWindow inherits Window {
                             spacing: 8px;
                             ChoiceTile {
                                 title: "60 %";
-                                sub: "Altijd aan de lader";
+                                sub: Lang.t("Altijd aan de lader", "Always plugged in");
                                 selected: root.charge == 60;
                                 clicked => { root.set-charge(60); }
                             }
                             ChoiceTile {
                                 title: "80 %";
-                                sub: "Gebalanceerd";
+                                sub: Lang.t("Gebalanceerd", "Balanced");
                                 selected: root.charge == 80;
                                 clicked => { root.set-charge(80); }
                             }
                             ChoiceTile {
                                 title: "100 %";
-                                sub: "Onderweg";
+                                sub: Lang.t("Onderweg", "On the go");
                                 selected: root.charge == 100;
                                 clicked => { root.set-charge(100); }
                             }
@@ -1235,8 +1248,8 @@ export component AppWindow inherits Window {
                         padding: 16px;
                         Row {
                             label: "Super Battery";
-                            sub: "Langer op de batterij, minder prestaties";
-                            tip: "Beperkt het vermogen sterk. Fijn onderweg zonder lader, niet om te gamen.";
+                            sub: Lang.t("Langer op de batterij, minder prestaties", "Longer battery life, less performance");
+                            tip: Lang.t("Beperkt het vermogen sterk. Fijn onderweg zonder lader, niet om te gamen.", "Limits power a lot. Good on the go without a charger, not for gaming.");
                             Toggle {
                                 on: root.super-battery;
                                 toggled(v) => { root.set-super-battery(v); }
@@ -1254,17 +1267,17 @@ export component AppWindow inherits Window {
                     spacing: 16px;
                     if root.has-webcam : Row {
                         label: "Webcam";
-                        sub: root.webcam ? "Aan" : "Uit (onzichtbaar voor alle apps)";
-                        tip: "Zet de webcam via de EC aan of uit, net als Fn+F6.";
+                        sub: root.webcam ? Lang.t("Aan", "On") : Lang.t("Uit (onzichtbaar voor alle apps)", "Off (invisible to all apps)");
+                        tip: Lang.t("Zet de webcam via de EC aan of uit, net als Fn+F6.", "Turns the webcam on or off through the EC, just like Fn+F6.");
                         Toggle {
                             on: root.webcam;
                             toggled(v) => { root.set-webcam(v); }
                         }
                     }
                     if root.has-fn : Row {
-                        label: "Fn- en Windows-toets wisselen";
-                        sub: root.fn-swap ? "Gewisseld" : "Standaard";
-                        tip: "Wisselt de plek van de Fn- en de Windows/Meta-toets linksonder.";
+                        label: Lang.t("Fn- en Windows-toets wisselen", "Swap Fn and Windows keys");
+                        sub: root.fn-swap ? Lang.t("Gewisseld", "Swapped") : Lang.t("Standaard", "Default");
+                        tip: Lang.t("Wisselt de plek van de Fn- en de Windows/Meta-toets linksonder.", "Swaps the Fn and Windows/Meta keys at the bottom left.");
                         Toggle {
                             on: root.fn-swap;
                             toggled(v) => { root.set-fn-swap(v); }
@@ -1273,8 +1286,8 @@ export component AppWindow inherits Window {
                     if root.has-kbd : VerticalLayout {
                         spacing: 8px;
                         HorizontalLayout {
-                            Text { text: "Toetsenbordverlichting"; color: Theme.fg; font-size: 14px; horizontal-stretch: 1; }
-                            Text { text: root.kbd == 0 ? "Uit" : root.kbd + " / " + root.kbd-max; color: Theme.dim; font-size: 13px; }
+                            Text { text: Lang.t("Toetsenbordverlichting", "Keyboard backlight"); color: Theme.fg; font-size: 14px; horizontal-stretch: 1; }
+                            Text { text: root.kbd == 0 ? Lang.t("Uit", "Off") : root.kbd + " / " + root.kbd-max; color: Theme.dim; font-size: 13px; }
                         }
                         Slider {
                             minimum: 0;
@@ -1302,26 +1315,26 @@ export component AppWindow inherits Window {
                         padding: 16px;
                         spacing: 10px;
                         SectionTitle {
-                            text: "Profielen";
-                            tip: "Eén klik zet shift mode, fan mode en laadlimiet tegelijk.";
+                            text: Lang.t("Profielen", "Profiles");
+                            tip: Lang.t("Eén klik zet shift mode, fan mode en laadlimiet tegelijk.", "One click sets shift mode, fan mode and charge limit together.");
                         }
                         HorizontalLayout {
                             spacing: 8px;
-                            ChoiceTile { title: "Gamen"; sub: "Turbo · 100 %"; clicked => { root.apply-profile(0); } }
-                            ChoiceTile { title: "Werk"; sub: "Comfort · 80 %"; clicked => { root.apply-profile(1); } }
-                            ChoiceTile { title: "Stil"; sub: "Eco · Silent · 80 %"; clicked => { root.apply-profile(2); } }
+                            ChoiceTile { title: Lang.t("Gamen", "Gaming"); sub: "Turbo · 100 %"; clicked => { root.apply-profile(0); } }
+                            ChoiceTile { title: Lang.t("Werk", "Work"); sub: "Comfort · 80 %"; clicked => { root.apply-profile(1); } }
+                            ChoiceTile { title: Lang.t("Stil", "Silent"); sub: "Eco · Silent · 80 %"; clicked => { root.apply-profile(2); } }
                         }
                         SectionTitle {
-                            text: "Koptelefoon bij elk profiel";
-                            tip: "Stel op de Audio-tab je EQ en verlichting in en klik hier op Bewaar.";
+                            text: Lang.t("Koptelefoon bij elk profiel", "Headset for each profile");
+                            tip: Lang.t("Stel op de Audio-tab je EQ en verlichting in en klik hier op Bewaar.", "Set your EQ and lighting on the Audio tab, then click Save here.");
                         }
-                        for name[i] in ["Gamen", "Werk", "Stil"] : Row {
+                        for name[i] in [Lang.t("Gamen", "Gaming"), Lang.t("Werk", "Work"), Lang.t("Stil", "Silent")] : Row {
                             label: name;
                             sub: Audio.profiles[i];
                             HorizontalLayout {
                                 spacing: 8px;
-                                Chip { base: 140px; text: "Bewaar huidige"; clicked => { Audio.store-profile(i); } }
-                                Chip { text: "Wis"; clicked => { Audio.clear-profile(i); } }
+                                Chip { base: 140px; text: Lang.t("Bewaar huidige", "Save current"); clicked => { Audio.store-profile(i); } }
+                                Chip { text: Lang.t("Wis", "Clear"); clicked => { Audio.clear-profile(i); } }
                             }
                         }
                     }
@@ -1331,7 +1344,7 @@ export component AppWindow inherits Window {
                         padding: 16px;
                         spacing: 16px;
                         Row {
-                            label: "Accentkleur";
+                            label: Lang.t("Accentkleur", "Accent colour");
                             HorizontalLayout {
                                 spacing: 8px;
                                 for c in [#E4002B, #3B82F6, #10B981, #A855F7, #F59E0B, #E5E7EB] : Rectangle {
@@ -1349,17 +1362,25 @@ export component AppWindow inherits Window {
                             }
                         }
                         Row {
-                            label: "Starten met het systeem";
-                            sub: "Opent het venster na het inloggen";
+                            label: Lang.t("Taal", "Language");
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Chip { base: 100px; text: "Nederlands"; selected: !Lang.english; clicked => { root.set-language(false); } }
+                                Chip { base: 100px; text: "English"; selected: Lang.english; clicked => { root.set-language(true); } }
+                            }
+                        }
+                        Row {
+                            label: Lang.t("Starten met het systeem", "Start with the system");
+                            sub: Lang.t("Opent het venster na het inloggen", "Opens the window after you log in");
                             Toggle {
                                 on: root.autostart;
                                 toggled(v) => { root.set-autostart(v); }
                             }
                         }
                         Row {
-                            label: "Instellingen terugzetten bij opstarten";
-                            sub: root.system-installed ? "Shift mode, laadlimiet, webcam enz." : "Eerst het systeemdeel installeren (zie README)";
-                            tip: "Een kleine service zet bij het opstarten één keer je laatste keuzes terug en stopt dan meteen.";
+                            label: Lang.t("Instellingen terugzetten bij opstarten", "Restore settings at startup");
+                            sub: root.system-installed ? Lang.t("Shift mode, laadlimiet, webcam enz.", "Shift mode, charge limit, webcam etc.") : Lang.t("Eerst het systeemdeel installeren (zie README)", "Install the system part first (see README)");
+                            tip: Lang.t("Een kleine service zet bij het opstarten één keer je laatste keuzes terug en stopt dan meteen.", "A small service restores your last choices once at startup and then stops.");
                             Toggle {
                                 on: root.restore;
                                 toggled(v) => { root.set-restore(v); }
@@ -1368,7 +1389,7 @@ export component AppWindow inherits Window {
                     }
                 }
                 Text {
-                    text: "MSI Center voor CachyOS · v0.2 · via msi-ec";
+                    text: Lang.t("MSI Center voor CachyOS · v0.2 · via msi-ec", "MSI Center for Linux · v0.3 · via msi-ec");
                     color: Theme.dim.transparentize(0.3);
                     font-size: 11px;
                     horizontal-alignment: center;

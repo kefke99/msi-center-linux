@@ -1,5 +1,7 @@
 //! Live-metingen voor het Overzicht. Leest alleen /proc en /sys, geen externe programma's.
 
+use crate::lang::t;
+use crate::tf;
 use crate::gpu::{Gpu, GpuState};
 use crate::hw::{battery_dir, read, read_num};
 use std::collections::VecDeque;
@@ -33,7 +35,8 @@ impl History {
 
 /// Getal met komma (Nederlandse notatie).
 pub fn nl(v: f64, dec: usize) -> String {
-    format!("{v:.dec$}").replace('.', ",")
+    let s = format!("{v:.dec$}");
+    if crate::lang::english() { s } else { s.replace('.', ",") }
 }
 
 fn rate(bps: f64) -> String {
@@ -273,17 +276,17 @@ impl Monitor {
         match self.gpu.sample() {
             GpuState::Absent => {
                 s.gpu_big = "—".into();
-                s.gpu_line = "Geen NVIDIA-GPU gevonden".into();
+                s.gpu_line = t("Geen NVIDIA-GPU gevonden", "No NVIDIA GPU found").into();
                 self.h_gpu.push(0.0);
             }
             GpuState::Sleeping => {
-                s.gpu_big = "Slaapt".into();
-                s.gpu_line = "GPU slaapt · bespaart stroom".into();
+                s.gpu_big = t("Slaapt", "Asleep").into();
+                s.gpu_line = t("GPU slaapt · bespaart stroom", "GPU is asleep · saving power").into();
                 self.h_gpu.push(0.0);
             }
             GpuState::Resting => {
-                s.gpu_big = "Rust".into();
-                s.gpu_line = "GPU is wakker maar niet in gebruik".into();
+                s.gpu_big = t("Rust", "Idle").into();
+                s.gpu_line = t("GPU is wakker maar niet in gebruik", "GPU is awake but not in use").into();
                 self.h_gpu.push(0.0);
             }
             GpuState::Active(g) => {
@@ -316,17 +319,17 @@ impl Monitor {
         self.h_ram.push(pct);
         let gb = |kb: u64| nl(kb as f64 / 1_048_576.0, 1);
         s.ram_big = format!("{} / {} GB", gb(used), gb(mt));
-        s.ram_line = if st > 0 { format!("Swap (zram)  {} GB gebruikt", gb(st - sf)) } else { "Geen swap".into() };
+        s.ram_line = if st > 0 { tf!("Swap (zram)  {} GB gebruikt", "Swap (zram)  {} GB used", gb(st - sf)) } else { t("Geen swap", "No swap").into() };
         s.ram_spark = self.h_ram.bars(100.0);
 
         // ---- Fans ----
         let rpm: Vec<u64> = self.fans.iter().filter_map(read_num::<u64>).collect();
         if rpm.is_empty() {
             s.fan_big = "—".into();
-            s.fan_line = "Geen fan-sensor".into();
+            s.fan_line = t("Geen fan-sensor", "No fan sensor").into();
         } else {
             let max = rpm.iter().copied().max().unwrap_or(0);
-            s.fan_big = if max == 0 { "Stil".into() } else { format!("{max} RPM") };
+            s.fan_big = if max == 0 { t("Stil", "Silent").into() } else { format!("{max} RPM") };
             let names = ["CPU", "GPU"];
             s.fan_line = rpm
                 .iter()
@@ -353,21 +356,22 @@ impl Monitor {
             s.bat_big = format!("{cap} %");
             s.bat_line = match status.as_str() {
                 "Discharging" if cur > 0.0 => {
-                    format!("Ontlaadt  ·  {} W  ·  nog {}", nl(watts, 1), hm(now / cur))
+                    tf!("Ontlaadt  ·  {} W  ·  nog {}", "Discharging  ·  {} W  ·  {} left", nl(watts, 1), hm(now / cur))
                 }
-                "Discharging" => format!("Ontlaadt  ·  {} W", nl(watts, 1)),
+                "Discharging" => tf!("Ontlaadt  ·  {} W", "Discharging  ·  {} W", nl(watts, 1)),
                 "Charging" if cur > 0.0 => {
                     let left = (full * limit / 100.0 - now).max(0.0);
-                    format!("Laadt  ·  {} W  ·  klaar over {}", nl(watts, 1), hm(left / cur))
+                    tf!("Laadt  ·  {} W  ·  klaar over {}", "Charging  ·  {} W  ·  done in {}", nl(watts, 1), hm(left / cur))
                 }
-                "Charging" => format!("Laadt  ·  {} W", nl(watts, 1)),
-                "Full" => "Vol  ·  aan de lader".into(),
-                "Not charging" => format!("Aan de lader  ·  laadlimiet {}%", limit as i64),
+                "Charging" => tf!("Laadt  ·  {} W", "Charging  ·  {} W", nl(watts, 1)),
+                "Full" => t("Vol  ·  aan de lader", "Full  ·  plugged in").into(),
+                "Not charging" => tf!("Aan de lader  ·  laadlimiet {}%", "Plugged in  ·  charge limit {}%", limit as i64),
                 other => other.into(),
             };
             if design > 0.0 {
-                s.bat_health = format!(
+                s.bat_health = tf!(
                     "Gezondheid {} %  ·  {} van {} Wh",
+                    "Health {} %  ·  {} of {} Wh",
                     nl(full / design * 100.0, 0),
                     nl(full * read_num::<f64>(b.join("voltage_min_design")).unwrap_or(0.0) / 1e12, 1),
                     nl(design * read_num::<f64>(b.join("voltage_min_design")).unwrap_or(0.0) / 1e12, 1),
@@ -375,7 +379,7 @@ impl Monitor {
             }
         } else {
             s.bat_big = "—".into();
-            s.bat_line = "Geen batterij".into();
+            s.bat_line = t("Geen batterij", "No battery").into();
         }
 
         // ---- Schijf ----
@@ -388,13 +392,14 @@ impl Monitor {
         s.disk_big = if temps.is_empty() { "NVMe".into() } else { temps.join(" / ") };
         let (r, w) = disk_bytes();
         if let (Some((pr, pw)), false) = (self.disk_prev, first) {
-            s.disk_line = format!(
+            s.disk_line = tf!(
                 "Lezen {}\nSchrijven {}",
+                "Read {}\nWrite {}",
                 rate(r.saturating_sub(pr) as f64 / dt),
                 rate(w.saturating_sub(pw) as f64 / dt)
             );
         } else {
-            s.disk_line = "Lezen —\nSchrijven —".into();
+            s.disk_line = t("Lezen —\nSchrijven —", "Read —\nWrite —").into();
         }
         self.disk_prev = Some((r, w));
 
@@ -405,10 +410,10 @@ impl Monitor {
             let up = tx.saturating_sub(ptx) as f64 / dt;
             self.h_net.push(down as f32);
             s.net_big = rate(down);
-            s.net_line = format!("Op {}", rate(up));
+            s.net_line = tf!("Op {}", "Up {}", rate(up));
         } else {
             s.net_big = "—".into();
-            s.net_line = "Op —".into();
+            s.net_line = t("Op —", "Up —").into();
         }
         self.net_prev = Some((rx, tx));
         s.net_spark = self.h_net.bars(self.h_net.max());

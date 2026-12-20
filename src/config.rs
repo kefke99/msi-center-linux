@@ -2,6 +2,7 @@
 //! dat de opstart-service gebruikt om je laatste keuzes terug te zetten.
 
 use crate::hw::Controls;
+use crate::tf;
 use std::fs;
 use std::path::PathBuf;
 
@@ -42,7 +43,7 @@ pub fn set_all(key: &str, values: &[String]) -> Result<(), String> {
     let old = match fs::read_to_string(&f) {
         Ok(s) => s,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(format!("Instellingen lezen mislukt: {e}")),
+        Err(e) => return Err(tf!("Instellingen lezen mislukt: {e}", "Could not read settings: {e}")),
     };
     let mut out: String = old
         .lines()
@@ -52,7 +53,7 @@ pub fn set_all(key: &str, values: &[String]) -> Result<(), String> {
     for v in values {
         out += &format!("{key}={v}\n");
     }
-    write_atomic(&f, &out).map_err(|e| format!("Instellingen opslaan mislukt: {e}"))
+    write_atomic(&f, &out).map_err(|e| tf!("Instellingen opslaan mislukt: {e}", "Could not save settings: {e}"))
 }
 
 pub fn set(key: &str, value: &str) -> Result<(), String> {
@@ -146,5 +147,5 @@ pub fn save_state(c: &Controls, restore: bool) -> Result<(), String> {
     if let Some(p) = c.charge_end {
         s += &format!("charge_end={p}\n");
     }
-    fs::write(STATE, s).map_err(|e| format!("Opslaan voor herstart mislukt: {e}"))
+    fs::write(STATE, s).map_err(|e| tf!("Opslaan voor herstart mislukt: {e}", "Could not save for the next startup: {e}"))
 }

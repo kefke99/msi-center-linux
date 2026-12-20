@@ -9,6 +9,8 @@
 //!
 //! Alle code draait in één thread die alleen bestaat zolang het venster open is.
 
+use crate::lang::t;
+use crate::tf;
 use crate::lighting::{Effect, Light, Rgb, LAMPS};
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
@@ -597,14 +599,14 @@ impl Worker {
                 // Tijdens slepen telt alleen de laatste waarde.
                 Cmd::Light(l) => light = Some(l),
                 Cmd::SidetoneLevel(v) => level = Some(v),
-                Cmd::Sidetone(on) => self.set(SIDETONE, on as u8, "Sidetone kon niet worden aangepast"),
-                Cmd::Sleep(v) => self.set(SLEEP, v, "Automatisch uitschakelen kon niet worden aangepast"),
-                Cmd::HwEqOff => self.set(EQ_PRESET, EQ_CUSTOM, "EQ in de koptelefoon kon niet worden uitgezet"),
+                Cmd::Sidetone(on) => self.set(SIDETONE, on as u8, t("Sidetone kon niet worden aangepast", "Could not change sidetone")),
+                Cmd::Sleep(v) => self.set(SLEEP, v, t("Automatisch uitschakelen kon niet worden aangepast", "Could not change automatic power-off")),
+                Cmd::HwEqOff => self.set(EQ_PRESET, EQ_CUSTOM, t("EQ in de koptelefoon kon niet worden uitgezet", "Could not turn off the EQ in the headset")),
                 Cmd::Quit => return false,
             }
         }
         if let Some(v) = level {
-            self.set(SIDETONE_LEVEL, v, "Sidetone kon niet worden aangepast");
+            self.set(SIDETONE_LEVEL, v, t("Sidetone kon niet worden aangepast", "Could not change sidetone"));
         }
         if let Some(l) = light {
             self.light = l;
@@ -635,11 +637,11 @@ impl Worker {
 pub fn print_status() -> i32 {
     let mut d = match Device::find() {
         Found::None => {
-            println!("Koptelefoon niet gevonden: zit de USB-dongle erin?");
+            println!("{}", t("Koptelefoon niet gevonden: zit de USB-dongle erin?", "Headset not found: is the USB dongle plugged in?"));
             return 1;
         }
         Found::NoAccess => {
-            println!("Dongle gevonden, maar geen toegang. Installeer eerst het systeemdeel.");
+            println!("{}", t("Dongle gevonden, maar geen toegang. Installeer eerst het systeemdeel.", "Dongle found, but no access. Install the system part first."));
             return 1;
         }
         Found::Open(d) => d,
@@ -648,17 +650,17 @@ pub fn print_status() -> i32 {
     for p in [BATTERY, CHARGING, SIDETONE, SIDETONE_LEVEL, EQ_PRESET, EQ_CURVE, SLEEP] {
         let v = d.get(p);
         if p == BATTERY && v.is_none() {
-            println!("Dongle gevonden, maar de koptelefoon antwoordt niet (uit of op Bluetooth).");
+            println!("{}", t("Dongle gevonden, maar de koptelefoon antwoordt niet (uit of op Bluetooth).", "Dongle found, but the headset does not answer (off or on Bluetooth)."));
             return 1;
         }
     }
     for m in &d.pending {
         s.apply(m);
     }
-    println!("Batterij: {:?} %, opladen: {}", s.battery, s.charging);
-    println!("Sidetone: {:?}, niveau {:?} van {SIDETONE_MAX}", s.sidetone, s.sidetone_level);
-    println!("Automatisch uit na: {:?} minuten (0 = nooit)", s.sleep);
-    println!("EQ in koptelefoon: {:02X?}, curve {:?}", s.hw_eq, s.hw_curve);
+    println!("{}", tf!("Batterij: {:?} %, opladen: {}", "Battery: {:?} %, charging: {}", s.battery, s.charging));
+    println!("{}", tf!("Sidetone: {:?}, niveau {:?} van {SIDETONE_MAX}", "Sidetone: {:?}, level {:?} of {SIDETONE_MAX}", s.sidetone, s.sidetone_level));
+    println!("{}", tf!("Automatisch uit na: {:?} minuten (0 = nooit)", "Automatic power-off after: {:?} minutes (0 = never)", s.sleep));
+    println!("{}", tf!("EQ in koptelefoon: {:02X?}, curve {:?}", "EQ in headset: {:02X?}, curve {:?}", s.hw_eq, s.hw_curve));
     0
 }
 

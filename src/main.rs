@@ -1,13 +1,15 @@
-// MSI Center voor CachyOS: licht, zonder achtergrond-daemon, zonder root.
+// MSI Center voor Linux: licht, zonder achtergrond-daemon, zonder root.
 mod audio_tab;
 mod config;
 mod eq;
 mod gpu;
 mod headset;
 mod hw;
+mod lang;
 mod lighting;
 mod monitor;
 
+use lang::t;
 use slint::{Color, ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::cell::RefCell;
 use std::process::Command;
@@ -110,6 +112,7 @@ fn title(mode: &str) -> String {
 fn cli(args: &[String]) -> i32 {
     match args[0].as_str() {
         "--headset" => return headset::print_status(),
+        "--eq-remove" => return audio_tab::remove_eq(),
         "--eq-install" => return audio_tab::install_eq(args.iter().any(|a| a == "--mijn-eq")),
         _ => {}
     }
@@ -117,7 +120,7 @@ fn cli(args: &[String]) -> i32 {
     let target = match args[0].as_str() {
         "--cycle-shift" => {
             if c.shift_modes.is_empty() {
-                eprintln!("msi-ec niet gevonden");
+                eprintln!("{}", t("msi-ec niet gevonden", "msi-ec not found"));
                 return 1;
             }
             let i = c.shift_modes.iter().position(|m| *m == c.shift_mode).map(|i| i + 1).unwrap_or(0);
@@ -125,7 +128,7 @@ fn cli(args: &[String]) -> i32 {
         }
         "--shift" if args.len() > 1 => args[1].clone(),
         _ => {
-            println!("Gebruik: msi-center [--cycle-shift | --shift eco|comfort|turbo | --headset]");
+            println!("{} msi-center [--cycle-shift | --shift eco|comfort|turbo | --headset | --eq-remove]", t("Gebruik:", "Usage:"));
             return 0;
         }
     };
@@ -148,6 +151,7 @@ fn cli(args: &[String]) -> i32 {
 fn main() {
     let started = std::time::Instant::now();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    lang::init();
     if !args.is_empty() {
         std::process::exit(cli(&args));
     }
@@ -158,6 +162,7 @@ fn main() {
     if let Some(c) = parse_hex(&config::load_accent()) {
         ui.global::<Theme>().set_accent(c);
     }
+    ui.global::<Lang>().set_english(lang::english());
     refresh_controls(&ui);
     ui.set_autostart(config::autostart_enabled());
     ui.set_restore(config::restore_enabled());
@@ -227,15 +232,15 @@ fn main() {
     ));
     on!(on_set_cooler, |u, v: bool| (
         hw::set_cooler_boost(v),
-        if v { "Cooler Boost aan".into() } else { "Cooler Boost uit".into() }
+        if v { t("Cooler Boost aan", "Cooler Boost on") } else { t("Cooler Boost uit", "Cooler Boost off") }.into()
     ));
     on!(on_set_super_battery, |u, v: bool| (hw::set_super_battery(v), String::new()));
     on!(on_set_webcam, |u, v: bool| (
         hw::set_webcam(v),
-        if v { "Webcam aan".into() } else { "Webcam uit".into() }
+        if v { t("Webcam aan", "Webcam on") } else { t("Webcam uit", "Webcam off") }.into()
     ));
     on!(on_set_fn_swap, |u, v: bool| (hw::set_fn_swap(v), String::new()));
-    on!(on_set_charge, |u, p: i32| (hw::set_charge_end(p), format!("Laadt tot {p} %")));
+    on!(on_set_charge, |u, p: i32| (hw::set_charge_end(p), tf!("Laadt tot {p} %", "Charges up to {p} %")));
     on!(on_set_kbd, |u, l: i32| (hw::set_kbd(l), String::new()));
     on!(on_set_restore, |u, v: bool| {
         u.set_restore(v);
@@ -247,10 +252,10 @@ fn main() {
         let audio = audio.clone();
         ui.on_apply_profile(move |i| {
             let c = hw::detect();
-            let (shift, fan, charge, name) = match i {
-                0 => ("turbo", "auto", 100, "Gamen"),
-                1 => ("comfort", "auto", 80, "Werk"),
-                _ => ("eco", "silent", 80, "Stil"),
+            let (shift, fan, charge) = match i {
+                0 => ("turbo", "auto", 100),
+                1 => ("comfort", "auto", 80),
+                _ => ("eco", "silent", 80),
             };
             let mut res = hw::set_shift(&c, shift);
             if res.is_ok() && c.fan_modes.iter().any(|m| m == fan) {
@@ -260,7 +265,8 @@ fn main() {
                 res = hw::set_charge_end(charge);
             }
             audio.apply_profile(i as usize);
-            after(res, &format!("Profiel {name} actief"));
+            let name = audio_tab::profile_name(i as usize);
+            after(res, &tf!("Profiel {name} actief", "Profile {name} active"));
         });
     }
 
@@ -271,6 +277,22 @@ fn main() {
                 u.global::<Theme>().set_accent(c);
             }
             config::save_accent(&to_hex(c));
+        });
+    }
+
+    {
+        let w = ui.as_weak();
+        let toast = toast.clone();
+        let audio = audio.clone();
+        ui.on_set_language(move |en| {
+            let Some(u) = w.upgrade() else { return };
+            lang::set(en);
+            u.global::<Lang>().set_english(en);
+            u.set_gpu_panel(hw::panel_gpu().into());
+            audio.language_changed();
+            if let Err(e) = config::set("language", if en { "en" } else { "nl" }) {
+                toast(e);
+            }
         });
     }
 
@@ -292,10 +314,15 @@ fn main() {
         ui.on_set_gpu_mode(move |mode| {
             let w2 = w.clone();
             let mode = mode.to_string();
-            toast("Wachtwoord gevraagd voor GPU-modus…".into());
+            toast(t("Wachtwoord gevraagd voor GPU-modus…", "Password needed to change the GPU mode…").into());
             std::thread::spawn(move || {
+                // Uit het pakket (/usr/lib) of via install-system.sh (/usr/local/lib).
+                let script = ["/usr/lib/msi-center/msi-center-gpumode", "/usr/local/lib/msi-center/msi-center-gpumode"]
+                    .into_iter()
+                    .find(|p| std::path::Path::new(p).exists())
+                    .unwrap_or_default();
                 let ok = Command::new("pkexec")
-                    .args(["/usr/local/lib/msi-center/msi-center-gpumode", &mode])
+                    .args([script, &mode])
                     .status()
                     .map(|s| s.success())
                     .unwrap_or(false);
@@ -303,9 +330,9 @@ fn main() {
                     if let Some(u) = w2.upgrade() {
                         u.set_toast(
                             if ok {
-                                "GPU-modus aangepast. Herstart om hem te gebruiken."
+                                t("GPU-modus aangepast. Herstart om hem te gebruiken.", "GPU mode changed. Reboot to use it.")
                             } else {
-                                "GPU-modus niet gewijzigd."
+                                t("GPU-modus niet gewijzigd.", "GPU mode not changed.")
                             }
                             .into(),
                         );

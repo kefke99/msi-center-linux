@@ -4,6 +4,8 @@
 //! (`filter.smart.target`). Wijzigingen gaan live naar PipeWire én in het bestand, zodat de EQ
 //! ook werkt als de app dicht is.
 
+use crate::lang::t;
+use crate::tf;
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -42,6 +44,18 @@ pub fn builtins() -> Vec<Preset> {
     .into_iter()
     .map(|(n, gains)| Preset { name: n.into(), gains, preamp: None })
     .collect()
+}
+
+/// De vaste presets worden onder hun Nederlandse naam bewaard; dit is wat je ziet.
+pub fn label(name: &str) -> &str {
+    match name {
+        "Plat" => t("Plat", "Flat"),
+        "Gamen" => t("Gamen", "Gaming"),
+        "Film" => t("Film", "Movie"),
+        "Muziek" => t("Muziek", "Music"),
+        "Stem/Podcast" => t("Stem/Podcast", "Voice/Podcast"),
+        other => other,
+    }
 }
 
 /// De eerdere EQ van de maker (razer-barracuda-eq.conf), omgerekend naar 10 banden
@@ -171,14 +185,18 @@ fn conf(p: &Preset, on: bool) -> String {
         links += &format!("                    {{ output = \"{prev}:Out\" input = \"b{i}:In\" }}\n");
         prev = format!("b{i}");
     }
+    let head = t(
+        "# Equalizer van MSI Center voor de Razer Barracuda X Chroma.\n# De app schrijft dit bestand zelf; pas de EQ aan op de Audio-tab.",
+        "# MSI Center equalizer for the Razer Barracuda X Chroma.\n# The app writes this file itself; change the EQ on the Audio tab.",
+    );
+    let title = t("Koptelefoon-EQ (MSI Center)", "Headset EQ (MSI Center)");
     format!(
-        r#"# Equalizer van MSI Center voor de Razer Barracuda X Chroma.
-# De app schrijft dit bestand zelf; pas de EQ aan op de Audio-tab.
+        r#"{head}
 context.modules = [
     {{ name = libpipewire-module-filter-chain
         args = {{
-            node.description = "Koptelefoon-EQ (MSI Center)"
-            media.name       = "Koptelefoon-EQ (MSI Center)"
+            node.description = "{title}"
+            media.name       = "{title}"
             filter.graph = {{
                 nodes = [
 {nodes}                ]
@@ -210,7 +228,49 @@ pub fn write_conf(p: &Preset, on: bool) -> Result<(), String> {
     if let Some(d) = f.parent() {
         fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    crate::config::write_atomic(&f, &conf(p, on)).map_err(|e| format!("EQ opslaan mislukt: {e}"))
+    crate::config::write_atomic(&f, &conf(p, on)).map_err(|e| tf!("EQ opslaan mislukt: {e}", "Could not save the EQ: {e}"))
+}
+
+// ---------- Aan- en uitzetten ----------
+
+const SERVICE: &str = "filter-chain.service";
+
+/// Aanwezig als wij de PipeWire-service hebben aangezet; dan mag hij bij verwijderen ook weer uit.
+fn marker() -> PathBuf {
+    crate::config::config_home().join("msi-center/backup/filter-chain-aangezet")
+}
+
+fn systemctl(args: &[&str]) -> bool {
+    Command::new("systemctl").arg("--user").args(args).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+}
+
+/// Zet de standaardservice van PipeWire aan die de equalizer laadt (zelfde stappen als install.sh).
+pub fn activate() -> bool {
+    if !systemctl(&["is-enabled", "--quiet", SERVICE]) {
+        if !systemctl(&["enable", "--quiet", SERVICE]) {
+            return false;
+        }
+        if let Some(d) = marker().parent() {
+            let _ = fs::create_dir_all(d);
+        }
+        let _ = fs::write(marker(), "");
+    }
+    systemctl(&["restart", SERVICE])
+}
+
+/// Haalt de equalizer weer weg.
+pub fn remove() -> std::io::Result<()> {
+    if !installed() {
+        return Ok(());
+    }
+    fs::remove_file(conf_file())?;
+    if marker().exists() {
+        systemctl(&["disable", "--now", "--quiet", SERVICE]);
+        let _ = fs::remove_file(marker());
+    } else {
+        systemctl(&["restart", SERVICE]);
+    }
+    Ok(())
 }
 
 // ---------- Praten met PipeWire ----------
