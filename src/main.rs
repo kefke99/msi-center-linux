@@ -9,6 +9,7 @@ mod hw;
 mod lang;
 mod lighting;
 mod monitor;
+mod tune_tab;
 
 use lang::t;
 use slint::{Color, ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
@@ -202,6 +203,8 @@ fn main() {
     // Audio-tab: koptelefoon en equalizer (eigen threads, alleen zolang de app draait).
     let audio = audio_tab::AudioTab::new(&ui, toast.clone());
 
+    tune_tab::setup(&ui);
+
     // Na elke wijziging: echte stand teruglezen en opslaan voor de volgende opstart.
     let after = {
         let ui = ui.as_weak();
@@ -298,6 +301,7 @@ fn main() {
             u.global::<Lang>().set_english(en);
             u.set_gpu_panel(hw::panel_gpu().into());
             audio.language_changed();
+            tune_tab::refresh(&u);
             if let Err(e) = config::set("language", if en { "en" } else { "nl" }) {
                 toast(e);
             }

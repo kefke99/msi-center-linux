@@ -11,6 +11,14 @@ if [ "$EUID" -ne 0 ]; then
     exit 1
 fi
 
+if [ -x /usr/local/lib/msi-center/msi-autotune ] && ! /usr/local/lib/msi-center/msi-autotune reset; then
+    t "Auto Tune kon niet meteen terugzetten. Na een herstart staat alles weer op fabriek." \
+        "Auto Tune could not restore right away. After a reboot everything is back to factory settings."
+fi
+systemctl disable --now msi-autotune.service msi-autotune-resume.service 2>/dev/null
+rm -f /etc/systemd/system/msi-autotune.service /etc/systemd/system/msi-autotune-resume.service
+rm -f /usr/share/polkit-1/actions/org.msicenter.autotune.policy
+rm -rf /var/lib/msi-autotune
 systemctl disable msi-center-restore.service 2>/dev/null
 rm -f /etc/systemd/system/msi-center-restore.service
 rm -f /etc/udev/rules.d/99-msi-center.rules

@@ -21,6 +21,7 @@ Een kleine, snelle app voor MSI-laptops op Linux: prestaties, fans, batterij, se
 | **Andere MSI-laptops** | Zou moeten werken als [msi-ec](https://github.com/BeardOverflow/msi-ec) je model ondersteunt, met Intel of AMD. Niet getest. Wat je laptop niet kan, verbergt de app |
 | **Vaste pc's** | Alleen Overzicht en Audio, want msi-ec is voor laptops gemaakt. Niet getest |
 | **Andere Linux-versies** | Niet getest. Het pakket is voor Arch, CachyOS en andere systemen op basis van Arch |
+| **Auto Tune** | Alleen getest op één laptop met een RTX 40-serie (RTX 4060) en een Intel i7-13620H. Werkt alleen op laptops met Intel en NVIDIA; anders verbergt de app de tab. Zie [De Auto Tune-tab](#de-auto-tune-tab) |
 | **Koptelefoon** | Getest met de Razer Barracuda X Chroma met de USB-dongle (`1532:0574`). Heb je een andere? Zie [Andere koptelefoons](#andere-koptelefoons) |
 | **Taal** | Nederlands en Engels. De app volgt je systeem, en je kunt het wijzigen bij Instellingen |
 
@@ -69,6 +70,43 @@ Meer uitleg staat bij [De Audio-tab](#de-audio-tab-razer-barracuda-x-chroma).
 - **Accentkleur** en **taal** van de app.
 - **Starten met het systeem:** opent het venster na het inloggen.
 - **Instellingen terugzetten bij opstarten:** zet je laatste keuzes terug na een herstart.
+
+## De Auto Tune-tab
+
+> **Alleen getest op een RTX 40-serie**, en precies gezegd op één laptop: een MSI Stealth 15 A13VF met een RTX 4060 en een Intel i7-13620H. Tot nu toe is daar de korte proefrit van 8 minuten foutloos doorlopen. Op andere laptops kan het anders uitpakken. Gebruik is op eigen risico.
+>
+> Auto Tune is nieuw en zit nog niet in het pakket van versie 0.3. Wil je het nu al proberen, kies dan [Zelf bouwen](#zelf-bouwen).
+
+<img src="docs/screenshots/auto-tune.png" width="360" alt="De tab Auto Tune">
+
+Auto Tune zoekt zelf instellingen waarmee je processor en NVIDIA-kaart meer doen per watt. Eén klik op **Auto Tune starten**, en na ongeveer 50 minuten zie je het verschil in een tabel.
+
+| Stap | Wat er gebeurt |
+|---|---|
+| Meten | Snelheid, verbruik en temperatuur op fabrieksinstellingen |
+| Processor | Verlaagt het vermogen stap voor stap. Onder volle last mag dat hoogstens 8 % snelheid kosten |
+| Videokaart, kern | Verhoogt de klokoffset per 30 MHz tot er een fout komt (hoogstens +240) en gaat dan 45 MHz onder de laatste goede waarde zitten |
+| Videokaart, klok | Zoekt de zuinigste maximale klok die minstens zo snel is als af fabriek |
+| Videogeheugen | Alleen als je dat aanzet |
+| Eindtest | 35 minuten rekenen met foutcontrole: eerst samen, dan apart |
+
+**Veiligheid**
+- Nooit meer spanning en nooit een hogere vermogenslimiet dan af fabriek. Vergrendelingen in de BIOS blijven zoals ze zijn.
+- Stopt meteen bij 97 °C (processor) of 86 °C (videokaart), een rekenfout, een driverfout of als de lader eruit gaat.
+- Tijdens het zoeken is alles tijdelijk. Loopt de laptop vast, dan is na een herstart alles weer zoals het was, en blijft Auto Tune de volgende keer onder die waarde.
+- Is de laptop niet netjes afgesloten terwijl de instellingen aan stonden, dan start hij op fabrieksinstellingen. Dat gebeurt ook als je hem met de aan/uit-knop uitzet.
+- **Alles terugzetten naar fabriek** kan altijd, met één knop.
+
+**Goed om te weten**
+- De videokaart wordt getest met rekenwerk, niet met echte 3D-beelden. Zie je beeldfouten of crasht een game, zet dan terug naar fabriek.
+- Wordt je processor af fabriek al warmer dan 97 °C onder volle last, dan stopt Auto Tune al bij de eerste meting.
+- Nodig: `stress-ng` en NVIDIA-driver 555 of nieuwer.
+
+In de terminal (bij het pakket staat het in `/usr/lib/msi-center`):
+```bash
+/usr/local/lib/msi-center/msi-autotune status
+```
+Met `sudo` kun je ook `detect` (wat kan mijn laptop?), `tune --proef` (korte proefrit die niets bewaart) en `reset` gebruiken. Het logboek staat in `/var/log/msi-autotune.log`.
 
 ## De Audio-tab (Razer Barracuda X Chroma)
 
@@ -169,6 +207,9 @@ Het pakket zet de bestanden hieronder in `/usr/lib` in plaats van `/etc` en `/us
 - `/usr/local/lib/msi-center/msi-center-apply`: het hulpscript voor die rechten en het terugzetten
 - `/etc/systemd/system/msi-center-restore.service`: draait één keer bij het opstarten, zet je laatste keuzes terug en stopt
 - `/var/lib/msi-center/state`: je laatste keuzes (shift mode, laadlimiet enz.)
+- `/usr/local/lib/msi-center/msi-autotune` en `/usr/share/polkit-1/actions/org.msicenter.autotune.policy`: het hulpprogramma van Auto Tune (vraagt altijd je wachtwoord)
+- `/etc/systemd/system/msi-autotune.service` en `msi-autotune-resume.service`: zetten geteste instellingen terug na het opstarten en na de slaapstand. Zonder Auto Tune doen ze niets
+- `/var/lib/msi-autotune/` en `/var/log/msi-autotune.log`: de gevonden instellingen, het rapport en het logboek
 - `/usr/local/lib/msi-center/msi-center-gpumode` en `/usr/share/polkit-1/actions/org.msicenter.gpumode.policy`: alleen voor het wisselen van de GPU-modus (vraagt altijd je wachtwoord)
 
 ## GPU-modus

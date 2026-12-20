@@ -991,6 +991,177 @@ component AudioPage inherits Flickable {
     }
 }
 
+export struct TuneRow {
+    name: string,
+    before: string,
+    after: string,
+}
+
+export global Tune {
+    in property <bool> available;
+    in property <bool> installed;
+    in property <bool> running;
+    in property <bool> busy;
+    in property <bool> active;
+    in property <float> progress;
+    in property <string> phase;
+    in property <string> remaining;
+    in property <string> live;
+    in property <string> note;
+    in property <string> message;
+    in property <bool> problem;
+    in property <[TuneRow]> rows;
+    in-out property <bool> memory;
+    callback start();
+    callback stop();
+    callback reset();
+}
+
+component BigButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 46px;
+    border-radius: 14px;
+    opacity: root.enabled ? 1 : 0.4;
+    background: root.primary ? (ta.has-hover ? Theme.accent.brighter(0.15) : Theme.accent) : ta.has-hover ? Theme.panel-hi : Theme.bg;
+    border-width: root.primary ? 0px : 1px;
+    border-color: Theme.line;
+    animate background { duration: 140ms; }
+    Text {
+        text: root.text;
+        color: root.primary ? white : Theme.fg;
+        font-size: 15px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component TuneCell inherits Text {
+    width: 88px;
+    font-size: 13px;
+    horizontal-alignment: right;
+}
+
+component TunePage inherits VerticalLayout {
+    vertical-stretch: 0;
+    spacing: 12px;
+    Card {
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: Lang.t("Zoekt zelf de zuinigste instellingen voor je processor en NVIDIA-kaart, test ze lang en bewaart ze alleen als er geen enkele fout is.", "Finds the most efficient settings for your processor and NVIDIA card, tests them for a long time and keeps them only if there is not a single error.");
+                    color: Theme.dim;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: Tune.running ? Lang.t("Bezig", "Running") : Tune.active ? Lang.t("Staat aan", "On") : Lang.t("Fabriek", "Factory");
+                    color: Tune.running ? Theme.warn : Tune.active ? Theme.accent : Theme.dim;
+                    font-weight: 600;
+                }
+            }
+            if !Tune.installed : Text {
+                text: Lang.t("Het systeemdeel ontbreekt nog. Installeer dat eerst (zie README).", "The system part is missing. Install it first (see README).");
+                color: Theme.warn;
+                wrap: word-wrap;
+            }
+            if !Tune.running : VerticalLayout {
+                spacing: 12px;
+                Row {
+                    label: Lang.t("Ook het videogeheugen testen", "Also test the video memory");
+                    sub: Lang.t("Extra snelheid, maar iets meer kans op een vastloper tijdens het zoeken", "Extra speed, but a slightly higher chance of a freeze while searching");
+                    Toggle { on: Tune.memory; toggled(v) => { Tune.memory = v; } }
+                }
+                BigButton {
+                    text: Lang.t("Auto Tune starten", "Start Auto Tune");
+                    primary: true;
+                    enabled: Tune.installed && !Tune.busy;
+                    clicked => { Tune.start(); }
+                }
+                Text {
+                    text: Lang.t("Duurt ongeveer 50 minuten. Sluit games, bewaar je werk en houd de lader erin. De laptop kan tijdens het zoeken vastlopen; na een herstart staat alles dan vanzelf weer goed.", "Takes about 50 minutes. Close games, save your work and keep the charger connected. The laptop may freeze while searching; after a reboot everything is back to normal.");
+                    color: Theme.dim;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: Lang.t("Alleen getest op een laptop met een RTX 40-serie (RTX 4060).", "Only tested on a laptop with an RTX 40 series card (RTX 4060).");
+                    color: Theme.dim;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+            }
+            if Tune.running : VerticalLayout {
+                spacing: 10px;
+                HorizontalLayout {
+                    Text { horizontal-stretch: 1; text: Tune.phase; color: Theme.fg; font-size: 14px; }
+                    Text { text: Tune.remaining; color: Theme.dim; }
+                }
+                Rectangle {
+                    height: 10px;
+                    border-radius: 5px;
+                    background: Theme.line;
+                    Rectangle {
+                        x: 0;
+                        width: parent.width * clamp(Tune.progress, 0, 1);
+                        border-radius: 5px;
+                        background: Theme.accent;
+                    }
+                }
+                Text { text: Tune.live; color: Theme.dim; font-size: 12px; }
+                Text { text: Tune.note; color: Theme.dim; font-size: 12px; overflow: elide; }
+                BigButton {
+                    text: Lang.t("Stoppen en terugzetten", "Stop and restore");
+                    clicked => { Tune.stop(); }
+                }
+                Text {
+                    text: Lang.t("Laat MSI Center open en verander ondertussen niets op de andere tabs. Sluit je de app, dan stopt Auto Tune en zet hij alles terug.", "Keep MSI Center open and don't change anything on the other tabs. If you close the app, Auto Tune stops and restores everything.");
+                    color: Theme.dim;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+            }
+            if Tune.message != "" : Text {
+                text: Tune.message;
+                color: Tune.problem ? Theme.warn : Theme.fg;
+                wrap: word-wrap;
+            }
+        }
+    }
+    if Tune.rows.length > 0 && !Tune.running : Card {
+        VerticalLayout {
+            padding: 16px;
+            spacing: 7px;
+            HorizontalLayout {
+                Text { horizontal-stretch: 1; text: Lang.t("Onder volle last", "Under full load"); color: Theme.dim; font-size: 12px; }
+                TuneCell { text: Lang.t("Voor", "Before"); color: Theme.dim; font-size: 12px; }
+                TuneCell { text: Lang.t("Na", "After"); color: Theme.dim; font-size: 12px; }
+            }
+            for r in Tune.rows : HorizontalLayout {
+                Text { horizontal-stretch: 1; text: r.name; color: Theme.fg; }
+                TuneCell { text: r.before; color: Theme.dim; }
+                TuneCell { text: r.after; color: Theme.fg; font-weight: 600; }
+            }
+        }
+    }
+    if !Tune.running : BigButton {
+        text: Lang.t("Alles terugzetten naar fabriek", "Restore factory settings");
+        enabled: Tune.installed && !Tune.busy;
+        clicked => { Tune.reset(); }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "MSI Center";
     icon: @image-url("../assets/msi-center.svg");
@@ -1125,6 +1296,12 @@ export component AppWindow inherits Window {
                     active: root.page == 1;
                     clicked => { root.page = 1; }
                 }
+                if Tune.available : NavButton {
+                    icon: "M5 19 A9 9 0 1 1 19 19 M12 14 L16 8.5 M12 14 H12.1";
+                    tip: "Auto Tune";
+                    active: root.page == 6;
+                    clicked => { root.page = 6; }
+                }
                 if root.laptop-tabs : NavButton {
                     icon: "M3 7 H18 V17 H3 Z M20.5 10 V14 M6 10 V14 M9.5 10 V14";
                     tip: Lang.t("Batterij", "Battery");
@@ -1158,7 +1335,7 @@ export component AppWindow inherits Window {
             spacing: 12px;
 
             Text {
-                text: root.page == 0 ? Lang.t("Overzicht", "Overview") : root.page == 1 ? Lang.t("Prestaties", "Performance") : root.page == 2 ? Lang.t("Batterij", "Battery") : root.page == 3 ? Lang.t("Systeem", "System") : root.page == 5 ? "Audio" : Lang.t("Instellingen", "Settings");
+                text: root.page == 0 ? Lang.t("Overzicht", "Overview") : root.page == 1 ? Lang.t("Prestaties", "Performance") : root.page == 2 ? Lang.t("Batterij", "Battery") : root.page == 3 ? Lang.t("Systeem", "System") : root.page == 5 ? "Audio" : root.page == 6 ? "Auto Tune" : Lang.t("Instellingen", "Settings");
                 font-size: 22px;
                 font-weight: 700;
                 color: Theme.fg;
@@ -1454,6 +1631,8 @@ export component AppWindow inherits Window {
             }
 
             // ===== Audio =====
+            if root.page == 6 : TunePage { }
+
             if root.page == 5 : AudioPage {
                 vertical-stretch: 100;
                 section <=> root.audio-section;

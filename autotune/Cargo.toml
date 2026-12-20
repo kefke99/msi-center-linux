@@ -1,0 +1,17 @@
+[package]
+name = "msi-autotune"
+version = "0.1.0"
+edition = "2021"
+description = "Auto Tune voor MSI Center: meer prestaties per watt, met veiligheidsmarge"
+license = "MIT"
+
+# Eigen werkmap: het hulpprogramma draait als root en wordt los van de app gebouwd, zonder
+# interfacecode. De app gebruikt dezelfde map als bibliotheek (session, lang).
+[workspace]
+
+[dependencies]
+libloading = "0.8"
+libc = "0.2"
+
+[profile.release]
+strip = true

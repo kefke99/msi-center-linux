@@ -1,0 +1,14 @@
+[Unit]
+Description=MSI Center Auto Tune: apply tested settings at startup
+After=display-manager.service
+RequiresMountsFor=/var/lib/msi-autotune
+
+[Service]
+Type=exec
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/msi-center/msi-autotune boot
+# Netjes afgesloten. Ontbreekt dit na een crash, dan start de laptop op fabrieksinstellingen.
+ExecStop=/usr/local/lib/msi-center/msi-autotune session-end
+
+[Install]
+WantedBy=graphical.target

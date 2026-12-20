@@ -21,6 +21,7 @@ A small, fast app for MSI laptops on Linux: performance, fans, battery, sensors 
 | **Other MSI laptops** | Should work if [msi-ec](https://github.com/BeardOverflow/msi-ec) supports your model, with Intel or AMD. Untested. The app hides what your laptop can't do |
 | **Desktop PCs** | Overview and Audio only, because msi-ec is made for laptops. Untested |
 | **Other distributions** | Untested. The package is for Arch, CachyOS and other Arch-based systems |
+| **Auto Tune** | Only tested on one laptop with an RTX 40 series card (RTX 4060) and an Intel i7-13620H. Works only on laptops with Intel and NVIDIA; otherwise the app hides the tab. See [Auto Tune](#auto-tune) |
 | **Headset** | Tested with the Razer Barracuda X Chroma and its USB dongle (`1532:0574`). For others, see [Other headsets](#other-headsets) |
 | **Language** | English and Dutch. The app follows your system, and you can change it under Settings |
 
@@ -41,6 +42,43 @@ A small, fast app for MSI laptops on Linux: performance, fans, battery, sensors 
 **Settings**: profiles for gaming, work and silence, accent colour, language, start at login, and restoring your settings after a reboot.
 
 <img src="docs/screenshots/en/instellingen.png" width="260" alt="Settings tab">
+
+## Auto Tune
+
+> **Only tested on an RTX 40 series card**, and to be exact on one laptop: an MSI Stealth 15 A13VF with an RTX 4060 and an Intel i7-13620H. So far the short 8-minute trial run has passed there without errors. Other laptops may behave differently. Use it at your own risk.
+>
+> Auto Tune is new and not in the 0.3 package yet. To try it now, [build it yourself](#build-it-yourself).
+
+<img src="docs/screenshots/en/auto-tune.png" width="260" alt="Auto Tune tab">
+
+Auto Tune finds settings that let your processor and NVIDIA card do more per watt. One click on **Start Auto Tune**, and after about 50 minutes a table shows the difference.
+
+| Step | What happens |
+|---|---|
+| Measuring | Speed, power and temperature at factory settings |
+| Processor | Lowers the power limit step by step. This may cost at most 8 % speed under full load |
+| Graphics card, core | Raises the clock offset by 30 MHz at a time until there is an error (at most +240), then stays 45 MHz below the last good value |
+| Graphics card, clock | Finds the most efficient maximum clock that is at least as fast as factory |
+| Video memory | Only if you turn it on |
+| Final test | 35 minutes of calculations with error checking: first together, then separately |
+
+**Safety**
+- Never more voltage, and never a higher power limit than factory. BIOS locks are left alone.
+- Stops at once at 97 °C (processor) or 86 °C (graphics card), on a calculation error, a driver error, or when the charger is unplugged.
+- Everything is temporary while searching. If the laptop freezes, a reboot brings everything back, and Auto Tune stays below that value next time.
+- If the laptop did not shut down cleanly while the settings were on, it starts at factory settings. Holding the power button counts too.
+- **Restore factory settings** is always one click away.
+
+**Good to know**
+- The graphics card is tested with calculations, not with real 3D images. If you see glitches or a game crashes, restore factory settings.
+- If your processor already gets hotter than 97 °C under full load at factory settings, Auto Tune stops at the first measurement.
+- Needs `stress-ng` and NVIDIA driver 555 or newer.
+
+In a terminal (the package puts it in `/usr/lib/msi-center`):
+```bash
+/usr/local/lib/msi-center/msi-autotune status
+```
+With `sudo` you can also use `detect` (what can my laptop do?), `tune --proef` (a short trial run that keeps nothing) and `reset`. The log is in `/var/log/msi-autotune.log`.
 
 ## Other headsets
 

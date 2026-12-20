@@ -16,6 +16,8 @@ fi
 t "1/4 Bouwen (eerste keer duurt een paar minuten)…" \
     "1/4 Building (takes a few minutes the first time)…"
 cargo build --release
+# Het hulpprogramma voor Auto Tune draait als root en bevat daarom geen interfacecode.
+cargo build --release --manifest-path autotune/Cargo.toml
 
 t "2/4 App, icoon en menu-item plaatsen" \
     "2/4 Installing the app, icon and menu entry"
@@ -90,7 +92,8 @@ t "4/4 Systeemdeel" \
     "4/4 System part"
 if [ -f /etc/systemd/system/msi-center-restore.service ] &&
     cmp -s system/msi-center-apply /usr/local/lib/msi-center/msi-center-apply &&
-    cmp -s system/70-msi-center-headset.rules /etc/udev/rules.d/70-msi-center-headset.rules; then
+    cmp -s system/70-msi-center-headset.rules /etc/udev/rules.d/70-msi-center-headset.rules &&
+    cmp -s autotune/target/release/msi-autotune /usr/local/lib/msi-center/msi-autotune; then
     t "    Systeemdeel is al geïnstalleerd en up-to-date." \
         "    The system part is already installed and up to date."
 else

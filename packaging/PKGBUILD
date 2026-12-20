@@ -7,7 +7,7 @@ pkgdesc="Lightweight MSI Center alternative: performance, fans, battery, sensors
 arch=('x86_64')
 url="https://github.com/kefke99/msi-center-linux"
 license=('MIT')
-depends=('glibc' 'gcc-libs' 'wayland' 'libxkbcommon' 'fontconfig' 'pipewire' 'wireplumber' 'polkit' 'libnotify' 'headsetcontrol')
+depends=('glibc' 'gcc-libs' 'wayland' 'libxkbcommon' 'fontconfig' 'pipewire' 'wireplumber' 'polkit' 'libnotify' 'headsetcontrol' 'stress-ng')
 makedepends=('cargo' 'git')
 optdepends=('msi-ec-dkms-git: laptop controls such as shift mode, fans and webcam (AUR)'
             'envycontrol: switch GPU mode (AUR)')
@@ -23,6 +23,7 @@ build() {
     export RUSTFLAGS="-C target-cpu=x86-64 --remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
     export CARGO_TARGET_DIR="$srcdir/target"
     cargo build --release --locked
+    cargo build --release --locked --manifest-path autotune/Cargo.toml
 }
 
 check() {
@@ -35,14 +36,14 @@ package() {
     cd "$pkgname"
     local f lib=usr/lib/msi-center
     install -Dm755 "$srcdir/target/release/msi-center" "$pkgdir/usr/bin/msi-center"
-    install -Dm755 -t "$pkgdir/$lib" system/msi-center-apply system/msi-center-gpumode
+    install -Dm755 -t "$pkgdir/$lib" system/msi-center-apply system/msi-center-gpumode "$srcdir/target/release/msi-autotune"
     install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" system/70-msi-center-headset.rules system/99-msi-center.rules
-    install -Dm644 -t "$pkgdir/usr/lib/systemd/system" system/msi-center-restore.service
-    install -Dm644 -t "$pkgdir/usr/share/polkit-1/actions" system/org.msicenter.gpumode.policy
+    install -Dm644 -t "$pkgdir/usr/lib/systemd/system" system/*.service
+    install -Dm644 -t "$pkgdir/usr/share/polkit-1/actions" system/*.policy
     sed -i 's|/usr/local/lib/msi-center|/usr/lib/msi-center|g' \
         "$pkgdir"/usr/lib/udev/rules.d/*.rules \
-        "$pkgdir/usr/lib/systemd/system/msi-center-restore.service" \
-        "$pkgdir/usr/share/polkit-1/actions/org.msicenter.gpumode.policy"
+        "$pkgdir"/usr/lib/systemd/system/*.service \
+        "$pkgdir"/usr/share/polkit-1/actions/*.policy
 
     install -Dm644 packaging/sysusers.conf "$pkgdir/usr/lib/sysusers.d/msi-center.conf"
     install -Dm644 packaging/tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/msi-center.conf"

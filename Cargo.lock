@@ -2354,11 +2354,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "msi-autotune"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "libloading",
+]
+
+[[package]]
 name = "msi-center"
 version = "0.3.0"
 dependencies = [
  "libc",
  "libloading",
+ "msi-autotune",
  "slint",
  "slint-build",
 ]

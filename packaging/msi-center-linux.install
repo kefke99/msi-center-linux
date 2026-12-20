@@ -20,8 +20,15 @@ _apply() {
     done
 }
 
+_autotune() {
+    systemctl daemon-reload
+    systemctl enable msi-autotune.service msi-autotune-resume.service
+    systemctl start msi-autotune.service
+}
+
 post_install() {
     _apply
+    _autotune
     systemctl enable msi-center-restore.service
     u=$(_user)
     if [ -n "$u" ]; then
@@ -37,9 +44,13 @@ post_install() {
 
 post_upgrade() {
     _apply
+    _autotune
 }
 
 pre_remove() {
+    /usr/lib/msi-center/msi-autotune reset ||
+        echo "==> Auto Tune could not restore right away. After a reboot everything is back to factory settings."
+    systemctl disable --now msi-autotune.service msi-autotune-resume.service
     systemctl disable msi-center-restore.service
     u=$(_user)
     if [ -n "$u" ]; then
@@ -49,6 +60,7 @@ pre_remove() {
 }
 
 post_remove() {
+    [ -e /usr/local/lib/msi-center/msi-autotune ] || rm -rf /var/lib/msi-autotune
     # Ook via install-system.sh geïnstalleerd? Dan zijn groep en map nog in gebruik.
     if [ ! -e /usr/local/lib/msi-center ]; then
         rm -rf /var/lib/msi-center
