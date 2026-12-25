@@ -144,7 +144,8 @@ pub fn save_state(c: &Controls, restore: bool) -> Result<(), String> {
     if let Some((cur, _)) = c.kbd {
         s += &format!("kbd_backlight={cur}\n");
     }
-    if let Some(p) = c.charge_end {
+    // Een kalibratie zet de limiet tijdelijk op 100 %; bewaar dan de eigen keuze.
+    if let Some(p) = crate::calibration::user_limit().or(c.charge_end) {
         s += &format!("charge_end={p}\n");
     }
     fs::write(STATE, s).map_err(|e| tf!("Opslaan voor herstart mislukt: {e}", "Could not save for the next startup: {e}"))

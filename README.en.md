@@ -32,7 +32,7 @@ A small, fast app for MSI laptops on Linux: performance, fans, battery, sensors 
 | Performance | Battery | System |
 |---|---|---|
 | <img src="docs/screenshots/en/prestaties.png" width="260" alt="Performance tab"> | <img src="docs/screenshots/en/batterij.png" width="260" alt="Battery tab"> | <img src="docs/screenshots/en/systeem.png" width="260" alt="System tab"> |
-| Shift mode (Eco, Comfort, Turbo), fan mode, Cooler Boost and GPU mode | Battery health, charge limit (60, 80, 100 % or the slider) and Super Battery | Webcam on/off, swap the Fn and Windows keys, keyboard backlight |
+| Shift mode (Eco, Comfort, Turbo), fan mode, Cooler Boost and GPU mode | Battery health, charge limit (60, 80, 100 % or the slider), Super Battery and [calibration](#battery-calibration) | Webcam on/off, swap the Fn and Windows keys, keyboard backlight |
 
 | Audio: Equalizer | Audio: Lighting | Audio: Other |
 |---|---|---|
@@ -43,9 +43,13 @@ A small, fast app for MSI laptops on Linux: performance, fans, battery, sensors 
 
 <img src="docs/screenshots/en/instellingen.png" width="260" alt="Settings tab">
 
+## Battery calibration
+
+For when the battery percentage is no longer right. The app charges the battery fully, lets it drain to 7 % and charges it fully again. Linux cannot drain the battery while the charger is connected, so you get a notification when to unplug it and when to plug it back in. Your own charge limit comes back afterwards. If you close the app halfway, it continues when you open it again. Once every few months is enough. Tested with a simulated battery, not yet with a full cycle on a real one.
+
 ## Auto Tune
 
-> **Only tested on an RTX 40 series card**, and to be exact on one laptop: an MSI Stealth 15 A13VF with an RTX 4060 and an Intel i7-13620H. So far the short 8-minute trial run has passed there without errors. Other laptops may behave differently. Use it at your own risk.
+> **Only tested on an RTX 40 series card**, and to be exact on one laptop: an MSI Stealth 15 A13VF with an RTX 4060 and an Intel i7-13620H. The full run passed there, with a 35-minute final test without errors: the graphics card got 3 % faster at 15 % less power, the processor 7 % slower at 21 % less power. Other laptops may behave differently. Use it at your own risk.
 >
 > Auto Tune is new and not in the 0.3 package yet. To try it now, [build it yourself](#build-it-yourself).
 

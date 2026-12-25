@@ -1019,6 +1019,17 @@ export global Tune {
     callback reset();
 }
 
+export global Calib {
+    in property <bool> running;
+    in property <int> step;
+    in property <float> progress;
+    in property <string> text;
+    in property <bool> action;
+    in property <string> result;
+    callback start();
+    callback stop();
+}
+
 component BigButton inherits Rectangle {
     in property <string> text;
     in property <bool> primary;
@@ -1088,7 +1099,7 @@ component TunePage inherits VerticalLayout {
                 BigButton {
                     text: Lang.t("Auto Tune starten", "Start Auto Tune");
                     primary: true;
-                    enabled: Tune.installed && !Tune.busy;
+                    enabled: Tune.installed && !Tune.busy && !Calib.running;
                     clicked => { Tune.start(); }
                 }
                 Text {
@@ -1531,7 +1542,7 @@ export component AppWindow inherits Window {
                     line: root.bat-line;
                     Text { text: root.bat-health; color: Theme.dim; font-size: 12px; }
                 }
-                if root.has-charge : Card {
+                if root.has-charge && !Calib.running : Card {
                     VerticalLayout {
                         padding: 16px;
                         spacing: 12px;
@@ -1586,6 +1597,58 @@ export component AppWindow inherits Window {
                                 on: root.super-battery;
                                 toggled(v) => { root.set-super-battery(v); }
                             }
+                        }
+                    }
+                }
+                Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 12px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text { text: Lang.t("Batterij kalibreren", "Battery calibration"); color: Theme.dim; font-size: 12px; vertical-alignment: center; }
+                            VerticalLayout {
+                                alignment: center;
+                                Info { text: Lang.t("Helpt als het percentage niet meer klopt, bijvoorbeeld als de laptop bij 20 % ineens uitvalt. Vaker dan eens in de paar maanden is niet nodig: helemaal leeg en vol slijt de batterij een beetje.", "Helps when the percentage is off, for example when the laptop suddenly dies at 20 %. Once every few months is enough: a full cycle wears the battery a little."); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            if Calib.running : Text { text: Lang.t("Stap ", "Step ") + Calib.step + Lang.t(" van 3", " of 3"); color: Theme.fg; font-weight: 600; vertical-alignment: center; }
+                        }
+                        if !Calib.running : Text {
+                            text: Lang.t("Vol laden, leeg laten lopen en weer vol laden, zodat het percentage weer klopt. De app zegt wanneer de lader erin of eruit moet. Dit duurt een paar uur; je kunt de laptop gewoon gebruiken.", "Charge fully, drain and charge fully again, so the percentage is right again. The app tells you when to plug or unplug the charger. This takes a few hours; you can keep using the laptop.");
+                            color: Theme.dim;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                        if Calib.running : Text {
+                            text: Calib.text;
+                            color: Calib.action ? Theme.warn : Theme.fg;
+                            font-size: Calib.action ? 15px : 13px;
+                            font-weight: Calib.action ? 600 : 400;
+                            wrap: word-wrap;
+                        }
+                        if Calib.running : Rectangle {
+                            height: 10px;
+                            border-radius: 5px;
+                            background: Theme.line;
+                            Rectangle {
+                                x: 0;
+                                width: parent.width * clamp(Calib.progress, 0, 1);
+                                border-radius: 5px;
+                                background: Theme.accent;
+                            }
+                        }
+                        if Calib.running && root.has-charge : Text {
+                            text: Lang.t("Je eigen laadlimiet komt na afloop vanzelf terug. Sluit je MSI Center, dan gaat het verder zodra je hem weer opent.", "Your own charge limit comes back afterwards. If you close MSI Center, it continues when you open it again.");
+                            color: Theme.dim;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                        if !Calib.running && Calib.result != "" : Text { text: Calib.result; color: Theme.dim; font-size: 12px; wrap: word-wrap; }
+                        BigButton {
+                            text: Calib.running ? Lang.t("Kalibratie stoppen", "Stop calibration") : Lang.t("Kalibratie starten", "Start calibration");
+                            enabled: Calib.running || !Tune.running;
+                            clicked => { if Calib.running { Calib.stop(); } else { Calib.start(); } }
                         }
                     }
                 }

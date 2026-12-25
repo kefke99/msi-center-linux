@@ -154,6 +154,10 @@ pub fn set_fn_swap(swapped: bool) -> Result<(), String> {
     write(ec("fn_key"), if swapped { "left" } else { "right" })
 }
 
+pub fn charge_end() -> Option<i32> {
+    read_num(battery_dir()?.join("charge_control_end_threshold"))
+}
+
 pub fn set_charge_end(pct: i32) -> Result<(), String> {
     let pct = pct.clamp(50, 100);
     let b = battery_dir().ok_or(t("Geen batterij gevonden", "No battery found"))?;

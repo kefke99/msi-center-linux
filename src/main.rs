@@ -1,5 +1,6 @@
 // MSI Center voor Linux: licht, zonder achtergrond-daemon, zonder root.
 mod audio_tab;
+mod calibration;
 mod config;
 mod eq;
 mod gpu;
@@ -220,6 +221,11 @@ fn main() {
         })
     };
 
+    {
+        let after = after.clone();
+        calibration::setup(&ui, toast.clone(), Rc::new(move || after(Ok(()), "")));
+    }
+
     macro_rules! on {
         ($setter:ident, |$ui:ident, $($arg:ident: $t:ty),*| $body:expr) => {{
             let w = ui.as_weak();
@@ -251,7 +257,7 @@ fn main() {
         if v { t("Webcam aan", "Webcam on") } else { t("Webcam uit", "Webcam off") }.into()
     ));
     on!(on_set_fn_swap, |u, v: bool| (hw::set_fn_swap(v), String::new()));
-    on!(on_set_charge, |u, p: i32| (hw::set_charge_end(p), tf!("Laadt tot {p} %", "Charges up to {p} %")));
+    on!(on_set_charge, |u, p: i32| (calibration::set_charge(p), tf!("Laadt tot {p} %", "Charges up to {p} %")));
     on!(on_set_kbd, |u, l: i32| (hw::set_kbd(l), String::new()));
     on!(on_set_restore, |u, v: bool| {
         u.set_restore(v);
@@ -273,7 +279,7 @@ fn main() {
                 res = hw::set_fan(&c, fan);
             }
             if res.is_ok() && c.charge_end.is_some() {
-                res = hw::set_charge_end(charge);
+                res = calibration::set_charge(charge);
             }
             audio.apply_profile(i as usize);
             let name = audio_tab::profile_name(i as usize);
@@ -302,6 +308,7 @@ fn main() {
             u.set_gpu_panel(hw::panel_gpu().into());
             audio.language_changed();
             tune_tab::refresh(&u);
+            calibration::refresh(&u);
             if let Err(e) = config::set("language", if en { "en" } else { "nl" }) {
                 toast(e);
             }
