@@ -50,8 +50,6 @@ For when the battery percentage is no longer right. The app charges the battery 
 ## Auto Tune
 
 > **Only tested on an RTX 40 series card**, and to be exact on one laptop: an MSI Stealth 15 A13VF with an RTX 4060 and an Intel i7-13620H. The full run passed there, with a 35-minute final test without errors: the graphics card got 3 % faster at 15 % less power, the processor 7 % slower at 21 % less power. Other laptops may behave differently. Use it at your own risk.
->
-> Auto Tune is new and not in the 0.3 package yet. To try it now, [build it yourself](#build-it-yourself).
 
 <img src="docs/screenshots/en/auto-tune.png" width="260" alt="Auto Tune tab">
 

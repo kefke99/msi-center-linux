@@ -45,7 +45,7 @@ De foto hierboven. Je ziet de CPU (gebruik per kern, kloksnelheid, temperatuur, 
 
 - **Gezondheid:** hoeveel er nog in je batterij past vergeleken met nieuw.
 - **Laadlimiet:** stop met laden bij 60, 80 of 100 %, of kies zelf met het schuifje. Een lagere limiet is beter voor een laptop die vaak aan de lader hangt.
-- **Super Battery:** langer op de batterij, met minder prestaties.
+- **Super Battery:** langer op de batterij, met minder prestaties. Kies je daarna Turbo of Comfort, dan kan de laptop hem zelf weer uitzetten.
 - **Batterij kalibreren:** voor als het percentage niet meer klopt. De app laadt de batterij vol, laat hem leeglopen tot 7 % en laadt hem weer vol. Linux kan niet ontladen met de lader erin, dus je krijgt een melding wanneer de lader eruit of erin moet. Daarna staat je eigen laadlimiet vanzelf terug. Sluit je de app tussendoor, dan gaat het verder zodra je hem weer opent. Eens in de paar maanden is genoeg. Deze functie is getest met een nagemaakte batterij, nog niet met een volledige ronde op een echte.
 
 ### Systeem
@@ -75,8 +75,6 @@ Meer uitleg staat bij [De Audio-tab](#de-audio-tab-razer-barracuda-x-chroma).
 ## De Auto Tune-tab
 
 > **Alleen getest op een RTX 40-serie**, en precies gezegd op één laptop: een MSI Stealth 15 A13VF met een RTX 4060 en een Intel i7-13620H. Daar is de volledige run geslaagd, met 35 minuten eindtest zonder fouten: de videokaart werd 3 % sneller met 15 % minder verbruik, de processor 7 % langzamer met 21 % minder verbruik. Op andere laptops kan het anders uitpakken. Gebruik is op eigen risico.
->
-> Auto Tune is nieuw en zit nog niet in het pakket van versie 0.3. Wil je het nu al proberen, kies dan [Zelf bouwen](#zelf-bouwen).
 
 <img src="docs/screenshots/auto-tune.png" width="360" alt="De tab Auto Tune">
 

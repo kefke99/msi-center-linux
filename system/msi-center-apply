@@ -55,14 +55,16 @@ is_int() {
 restore() {
     [ -r "$STATE" ] || return 0
     grep -qx 'restore=1' "$STATE" || return 0
+    super=
     while IFS='=' read -r k v; do
         case "$k" in
             shift_mode)
                 in_list "$v" "$EC/available_shift_modes" && echo "$v" > "$EC/shift_mode" ;;
             fan_mode)
                 in_list "$v" "$EC/available_fan_modes" && echo "$v" > "$EC/fan_mode" ;;
-            super_battery | webcam)
-                case "$v" in on | off) [ -e "$EC/$k" ] && echo "$v" > "$EC/$k" ;; esac ;;
+            super_battery) super=$v ;;
+            webcam)
+                case "$v" in on | off) [ -e "$EC/webcam" ] && echo "$v" > "$EC/webcam" ;; esac ;;
             fn_key)
                 case "$v" in left | right) [ -e "$EC/fn_key" ] && echo "$v" > "$EC/fn_key" ;; esac ;;
             kbd_backlight)
@@ -76,6 +78,13 @@ restore() {
                 fi ;;
         esac
     done < "$STATE"
+    # De laptop zet Super Battery zelf uit, tot ongeveer 1 seconde na het kiezen van een shift mode.
+    if [ -e "$EC/super_battery" ]; then
+        case "$super" in
+            on) sleep 2; echo on > "$EC/super_battery" ;;
+            off) echo off > "$EC/super_battery" ;;
+        esac
+    fi
 }
 
 case "${1:-}" in

@@ -120,6 +120,9 @@ pub fn detect() -> Controls {
     c
 }
 
+/// Zo lang na het kiezen van een shift mode kan de laptop Super Battery nog zelf uitzetten.
+pub const SHIFT_SETTLE: std::time::Duration = std::time::Duration::from_secs(2);
+
 pub fn set_shift(c: &Controls, mode: &str) -> Result<(), String> {
     if !c.shift_modes.iter().any(|m| m == mode) {
         return Err(tf!("Shift mode '{mode}' wordt niet ondersteund", "Shift mode '{mode}' is not supported"));

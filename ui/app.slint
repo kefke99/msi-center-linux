@@ -1592,7 +1592,7 @@ export component AppWindow inherits Window {
                         Row {
                             label: "Super Battery";
                             sub: Lang.t("Langer op de batterij, minder prestaties", "Longer battery life, less performance");
-                            tip: Lang.t("Beperkt het vermogen sterk. Fijn onderweg zonder lader, niet om te gamen.", "Limits power a lot. Good on the go without a charger, not for gaming.");
+                            tip: Lang.t("Beperkt het vermogen sterk. Fijn onderweg zonder lader, niet om te gamen. Kies je daarna Turbo of Comfort, dan kan de laptop hem zelf weer uitzetten.", "Limits power a lot. Good on the go without a charger, not for gaming. If you pick Turbo or Comfort afterwards, the laptop may turn it off again.");
                             Toggle {
                                 on: root.super-battery;
                                 toggled(v) => { root.set-super-battery(v); }
@@ -1786,7 +1786,7 @@ export component AppWindow inherits Window {
                     }
                 }
                 Text {
-                    text: Lang.t("MSI Center voor Linux · v0.3 · via msi-ec", "MSI Center for Linux · v0.3 · via msi-ec");
+                    text: Lang.t("MSI Center voor Linux · v0.4 · via msi-ec", "MSI Center for Linux · v0.4 · via msi-ec");
                     color: Theme.dim.transparentize(0.3);
                     font-size: 11px;
                     horizontal-alignment: center;

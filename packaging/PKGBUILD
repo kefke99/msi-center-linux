@@ -1,7 +1,7 @@
 # Maintainer: kefke99 <17219905+kefke99@users.noreply.github.com>
 # Pakket voor Arch en CachyOS. Zelf bouwen: ./packaging/build.sh
 pkgname=msi-center-linux
-pkgver=0.3.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc="Lightweight MSI Center alternative: performance, fans, battery, sensors and headsets"
 arch=('x86_64')

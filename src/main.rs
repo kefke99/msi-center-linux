@@ -139,6 +139,10 @@ fn cli(args: &[String]) -> i32 {
         Ok(()) => {
             let _ = config::save_state(&hw::detect(), config::restore_enabled());
             notify(&format!("Shift mode: {}", title(&target)));
+            if c.super_battery == Some(true) {
+                std::thread::sleep(hw::SHIFT_SETTLE);
+                let _ = config::save_state(&hw::detect(), config::restore_enabled());
+            }
             0
         }
         Err(e) => {
@@ -226,6 +230,16 @@ fn main() {
         calibration::setup(&ui, toast.clone(), Rc::new(move || after(Ok(()), "")));
     }
 
+    // Een nieuwe shift mode kan Super Battery uitzetten; lees de stand daarom nog eens terug.
+    let settle = {
+        let after = after.clone();
+        let timer = Rc::new(Timer::default());
+        Rc::new(move || {
+            let after = after.clone();
+            timer.start(TimerMode::SingleShot, hw::SHIFT_SETTLE, move || after(Ok(()), ""));
+        })
+    };
+
     macro_rules! on {
         ($setter:ident, |$ui:ident, $($arg:ident: $t:ty),*| $body:expr) => {{
             let w = ui.as_weak();
@@ -239,10 +253,11 @@ fn main() {
         }};
     }
 
-    on!(on_set_shift, |u, m: SharedString| (
-        hw::set_shift(&hw::detect(), &m),
-        format!("Shift mode: {}", title(&m))
-    ));
+    let settle_shift = settle.clone();
+    on!(on_set_shift, |u, m: SharedString| {
+        settle_shift();
+        (hw::set_shift(&hw::detect(), &m), format!("Shift mode: {}", title(&m)))
+    });
     on!(on_set_fan, |u, m: SharedString| (
         hw::set_fan(&hw::detect(), &m),
         format!("Fan mode: {}", title(&m))
@@ -284,6 +299,7 @@ fn main() {
             audio.apply_profile(i as usize);
             let name = audio_tab::profile_name(i as usize);
             after(res, &tf!("Profiel {name} actief", "Profile {name} active"));
+            settle();
         });
     }
 
